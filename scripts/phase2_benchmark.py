@@ -81,11 +81,18 @@ def parse_results(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
         deterministic = "[PASS] 100% deterministic across repeated runs." in body
         timing_ok = timing is not None and "[FAIL] Timing" not in body
         failures = [line.strip() for line in body.splitlines() if "[FAIL]" in line]
+        safety_ok = (
+            ops is not None
+            and int(ops.group("crashes")) == 0
+            and int(ops.group("nfz")) == 0
+            and int(ops.group("invalid")) == 0
+        )
+        metrics_ok = score is not None and ops is not None and fleet is not None
 
         rows.append(
             {
                 "scenario_id": scenario_id,
-                "status": "passed" if score and ops and timing and fleet and deterministic else "failed",
+                "status": "passed" if metrics_ok and timing_ok and deterministic and safety_ok else "failed",
                 "score": {
                     "total": float(score.group("total")),
                     "delivery_value": float(score.group("value")),
@@ -113,7 +120,10 @@ def parse_results(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
                 "checks": {
                     "timing": timing_ok,
                     "determinism": deterministic,
-                    "metrics": score is not None and ops is not None and fleet is not None,
+                    "metrics": metrics_ok,
+                    "crash_free": ops is not None and int(ops.group("crashes")) == 0,
+                    "nfz_free": ops is not None and int(ops.group("nfz")) == 0,
+                    "invalid_action_free": ops is not None and int(ops.group("invalid")) == 0,
                 },
                 "failures": failures,
             }
@@ -189,7 +199,10 @@ def main() -> int:
         exit_code == 0
         and all(global_checks.values())
         and all(row["status"] == "passed" for row in rows)
-        and all(row["checks"]["timing"] and row["checks"]["determinism"] for row in rows)
+        and all(
+            all(row["checks"].values())
+            for row in rows
+        )
         and replay_status["valid"]
     )
 
