@@ -39,19 +39,41 @@ No engine or scenario files were changed. Phase 1 is frozen; its benchmark scrip
 
 ## Phase 2 — Adaptive fleet and core task assignment (0:35–1:35 | 60 min)
 
-**Tasks**
-1. Implement the controller structure: `select_fleet()`, `__init__()`, and `decide()`.
-2. Draft a legal fleet using the available budget, fleet-size limit, drone specs, hub locations/pads and reconnaissance needs. Balance Scout sensing, Runner speed and Heavy payload; do not use a fixed fleet pattern for every map.
-3. Build a task-value function using priority, reward, deadline slack, estimated travel time, payload fit and perishable status.
-4. Add a conservative battery-feasibility gate before dispatch: estimate energy to reach the pickup hub, complete the delivery and reach a viable hub with reserve. This is a hard assignment constraint; full wind/storm/NFZ-aware routing follows in Phase 3.
-5. Assign each available order to at most one drone per tick; avoid duplicate claims and respect cargo already onboard.
-6. Prefer feasible, high-value work over simply choosing the highest-priority order.
+**Status: COMPLETE**
 
-**Deliverable / checkpoint**
-- A valid, deterministic fleet draft on all four maps.
-- Every tick returns a plain list; no duplicate order assignments or runtime exceptions.
-- Basic delivery decisions work before advanced routing is added.
-- No drone is assigned an obviously energy-infeasible mission; detailed hazard-aware route and charging estimates remain Phase 3 work.
+**Measured result:** Public aggregate **503.14**, up from the Phase 1 baseline of **151.51** (+351.63 points, approximately +232.1%). All four public maps finished with zero crashes, zero NFZ violations and zero invalid actions.
+
+**Implemented**
+- [x] Configuration-aware fleet drafting using budget, fleet-size limit, drone specifications, biome, recon requirements, hub pads and hub geometry.
+- [x] Different Scout / Runner / Heavy compositions and hub placements without hardcoded public scenario IDs or map coordinates.
+- [x] Fleet-wide deterministic task auction: evaluate drone/order pairs and select one-to-one assignments globally rather than letting the first drone claim the first attractive order.
+- [x] Task valuation using priority-weighted reward, deadline feasibility/slack, perishable freshness, travel time, payload fit and energy cost.
+- [x] Persistent assignments with reassignment only when the order becomes unavailable, expires or is no longer feasible.
+- [x] Hard payload, expiry, round-trip energy, return-hub and battery-reserve checks before a new mission is assigned.
+- [x] Cargo-first delivery and powered-hub return/recharge behavior.
+- [x] Consolidated regression, Phase 1 comparison, weakest-map replay and evidence artifact.
+
+**Measured public-map results**
+
+| Map | Phase 1 | Phase 2 | Delivered | Crashes |
+|---|---:|---:|---:|---:|
+| Valley Ops | 200.95 | 510.34 | 74/145 | 0 |
+| Gale Corridor | 176.90 | 537.11 | 92/155 | 0 |
+| Cold Chain Surge | 215.88 | 558.41 | 95/160 | 0 |
+| Frontier Relay | 100.22 | 467.60 | 53/145 | 0 |
+
+**Evidence**
+- [Phase 2 implementation and measured report](PHASE2_IMPLEMENTATION.md)
+- [Permanent Phase 2 results JSON](../benchmarks/phase2-results.json)
+- [Successful GitHub Actions run #2](https://github.com/Rafi12234/decode-the-storm/actions/runs/52299485287)
+- [Phase 2 test artifact and weakest-map replay](https://github.com/Rafi12234/decode-the-storm/actions/runs/52299485287/artifacts/18051767903)
+
+**Known gaps intentionally reserved for later phases**
+- Cold Chain recon is 0/1; explicit sensor-aware recon dispatch is Phase 4.
+- Full waypoint routing for wind, storms and NFZs is Phase 3.
+- Multi-order batching and relay transfers are Phase 4.
+
+The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begin.
 
 ## Phase 3 — Safe routing, battery and charging (1:35–2:35 | 60 min)
 
