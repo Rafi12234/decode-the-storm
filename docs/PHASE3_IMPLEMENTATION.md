@@ -1,6 +1,6 @@
 # Phase 3 — Safe Routing, Battery and Charging
 
-**Status: IMPLEMENTATION IN PROGRESS.** This phase extends the Phase 2 controller without changing the engine, scenarios, public scoring rules or single-file submission contract.
+**Status: IMPLEMENTED AND VALIDATED (2026-12-28).** This phase extends the Phase 2 controller without changing the engine, scenarios, public scoring rules or single-file submission contract.
 
 ## Scope
 
@@ -65,6 +65,28 @@ The Phase 3 workflow runs:
 4. A full-frame replay validation for the weakest Phase 3 map.
 
 The acceptance gates are zero crashes, zero NFZ violations, zero invalid actions, passing security/sandbox/timing/determinism checks, a valid 240-tick replay, and no more than a 10-point aggregate / 15-point per-map regression from Phase 2.
+
+## Verified results
+
+GitHub Actions Phase 3 Regression run 10 passed all stages:
+
+- 13 focused unit tests passed.
+- AST security and sandbox loading passed.
+- All four public maps passed repeated-run determinism and timing checks.
+- Zero crashes, zero NFZ violations and zero invalid actions on every map.
+- The weakest-map replay contains all 240 frames and passed structural validation.
+- Maximum scenario decision CPU was 16.34 seconds, below the runner's 30-second limit.
+
+| Public map | Phase 2 score | Phase 3 score | Change |
+|---|---:|---:|---:|
+| Valley Ops | 510.34 | 560.96 | +50.62 |
+| Gale Corridor | 537.11 | 549.63 | +12.52 |
+| Cold Chain Surge | 558.41 | 562.04 | +3.63 |
+| Frontier Relay | 467.60 | 486.82 | +19.22 |
+
+The aggregate improved from 503.1355 to 523.9497 (+20.8143). The Frontier Relay replay was inspected: the run delivered 57 orders, completed its reconnaissance scan, had no crashes/NFZ violations/invalid actions, and maintained at least 50.8 units of clearance from every visible NFZ. Storm proximity can still occur when a destination is within a storm or a moving storm later passes over a docked hub; route detours are preferred when feasible, but storms are not hard no-entry zones in the simulation.
+
+Workflow evidence: https://github.com/Rafi12234/decode-the-storm/actions/runs/52305558590
 
 ## Known approximation and follow-up
 
