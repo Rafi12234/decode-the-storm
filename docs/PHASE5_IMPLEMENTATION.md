@@ -40,18 +40,18 @@ This improves coverage when a hidden map exposes a larger order queue while keep
 
 The route planner now uses a bounded adaptive energy multiplier:
 
-- Predictable short route: 1.16.
+- Predictable short route: 1.18 (preserves the validated Phase 4 minimum).
 - Add 0.02 beyond the configured wind-forecast horizon.
 - Add 0.02 when forecast wind vectors vary materially during the route.
 - Add 0.04 for selected route segments exposed to storm envelopes.
 - Add 0.04 when a route must escape an active NFZ.
-- Maximum multiplier: 1.26.
+- Maximum multiplier: 1.28.
 
 The existing 8% ETA allowance, route re-planning each tick and 20% (minimum 12-unit) mission reserve remain in place. The margin is relaxed only slightly for predictable routes and becomes more conservative under uncertainty or unavoidable hazards.
 
 ### 5. Charging and power-aware return choices
 
-- If a powered return hub is feasible, it is preferred over an unpowered hub; an unpowered hub remains a fallback only when no powered option is feasible.
+- If a powered safe return hub is feasible, it is preferred over an unpowered hub; an unpowered hub remains a fallback for ordinary returns only when no powered option is feasible. During outage recovery, the drone remains docked unless a powered hub is reachable with the full reserve.
 - At a charging-pad tie, battery fraction remains the primary signal. A small bounded demand bonus prioritizes a drone that can carry valuable orders waiting at that same hub.
 - The demand bonus is capped at six percentage points, so a high-demand role cannot override a materially lower battery state.
 

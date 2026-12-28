@@ -122,8 +122,9 @@ class SkyFleetController:
                 start_tick = int(blackout.get("start_tick", 0))
                 end_tick = int(blackout.get("end_tick", self.max_ticks))
                 if start_tick <= 60 and end_tick >= 0:
-                    overlap = max(0, min(60, end_tick) - max(0, start_tick))
-                    risk += 0.35 + 0.45 * min(1.0, overlap / 60.0)
+                    overlap = max(0, min(60, end_tick) - max(0, start_tick) + 1)
+                    if overlap > 0:
+                        risk += 0.35 + 0.45 * min(1.0, overlap / 61.0)
             return min(1.75, risk)
 
         def total_cost() -> int:
@@ -563,7 +564,7 @@ class SkyFleetController:
         self, state: dict, depart_tick: int, duration: int, route_infos: list[dict]
     ) -> float:
         """Apply a bounded energy margin based on route/weather uncertainty."""
-        margin = 1.16
+        margin = 1.18
         if int(duration) > self.wind_forecast_horizon:
             margin += 0.02
 
@@ -586,7 +587,7 @@ class SkyFleetController:
             margin += 0.04
         if any(bool(info.get("forced_nfz", False)) for info in route_infos):
             margin += 0.04
-        return min(1.26, margin)
+        return min(1.28, margin)
 
     def _route_plan(
         self, start: tuple[float, float], goal: tuple[float, float],
@@ -953,10 +954,10 @@ class SkyFleetController:
             else:
                 bucket = emergency_powered if powered else emergency_unpowered
             bucket.append((score, str(hub["id"]), choice))
-        # Prefer a powered safe hub, then a powered emergency option, before
-        # considering an unpowered fallback. Outage recovery never picks one.
+        # Outage recovery is stricter: only leave a powerless hub when a
+        # powered destination is reachable with the full reserve intact.
         if seeking_power:
-            selected = powered_candidates or emergency_powered
+            selected = powered_candidates
         else:
             selected = (
                 powered_candidates

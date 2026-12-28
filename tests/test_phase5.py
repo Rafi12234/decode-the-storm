@@ -85,7 +85,7 @@ class ScoreAlignmentTests(unittest.TestCase):
             "perishable": True, "decay_rate": 0.02,
             "first_loaded_tick": 0,
         }
-        expected = 100.0 * 2.0 * 0.5 * (1.0 + (60.0 / 700.0) * 0.5)
+        expected = 100.0 * 2.0 * 0.35 * (1.0 + (60.0 / 700.0) * 0.5)
         self.assertAlmostEqual(bot._projected_order_value(order, 50, 0), expected)
 
 
@@ -104,7 +104,7 @@ class RouteMarginTests(unittest.TestCase):
         weather = {"wind": {"vx": 0.0, "vy": 0.0}, "wind_forecast": []}
         self.assertAlmostEqual(
             bot._route_energy_multiplier(weather, 0, 10, [{"storm_penalty": 0.0}]),
-            1.16,
+            1.18,
         )
 
     def test_long_route_adds_forecast_horizon_uncertainty(self):
@@ -112,7 +112,7 @@ class RouteMarginTests(unittest.TestCase):
         weather = {"wind": {"vx": 0.0, "vy": 0.0}, "wind_forecast": []}
         self.assertAlmostEqual(
             bot._route_energy_multiplier(weather, 0, 30, [{"storm_penalty": 0.0}]),
-            1.18,
+            1.20,
         )
 
     def test_weather_variability_adds_energy_margin(self):
@@ -123,7 +123,7 @@ class RouteMarginTests(unittest.TestCase):
         }
         self.assertAlmostEqual(
             bot._route_energy_multiplier(weather, 0, 12, [{"storm_penalty": 0.0}]),
-            1.18,
+            1.20,
         )
 
     def test_storm_exposure_and_forced_nfz_escape_add_margin(self):
@@ -134,9 +134,23 @@ class RouteMarginTests(unittest.TestCase):
                 weather, 0, 10,
                 [{"storm_penalty": 1.0, "forced_nfz": True}],
             ),
-            1.24,
+            1.26,
         )
 
+
+    def test_route_energy_margin_is_bounded_under_combined_uncertainty(self):
+        bot = controller()
+        weather = {
+            "wind": {"vx": 0.0, "vy": 0.0},
+            "wind_forecast": [{"tick": 8, "vx": 5.0, "vy": 0.0}],
+        }
+        self.assertAlmostEqual(
+            bot._route_energy_multiplier(
+                weather, 0, 30,
+                [{"storm_penalty": 1.0, "forced_nfz": True}],
+            ),
+            1.28,
+        )
 
 class FleetPlacementTests(unittest.TestCase):
     def config(self):
@@ -228,6 +242,22 @@ class ReconAndChargingTests(unittest.TestCase):
         chosen = bot._choose_return_hub(aircraft, world)
         self.assertIsNotNone(chosen)
         self.assertEqual(chosen["id"], "H2")
+
+    def test_power_recovery_does_not_choose_a_hub_without_full_reserve(self):
+        bot = controller()
+        world = state(
+            drones=[],
+            hubs=[hub("H1", 600.0, 500.0, power="ONLINE")],
+        )
+        aircraft = drone("D01_H", "HEAVY", 500.0, 500.0, 15.0, 155.0, 16.0, 22.0)
+        bot._route_plan = lambda *args, **kwargs: {
+            "path": [(500.0, 500.0), (600.0, 500.0)],
+            "eta": 5,
+            "energy": 10.0,
+            "distance": 100.0,
+        }
+        chosen = bot._choose_return_hub(aircraft, world, seeking_power=True)
+        self.assertIsNone(chosen)
 
     def test_high_payload_waiting_demand_breaks_charging_pad_ties(self):
         bot = controller()
