@@ -1453,7 +1453,7 @@ class SkyFleetController:
                 int(order.get("deadline_tick", self.max_ticks)) - int(tick),
                 0 if order.get("perishable", False) else 1,
                 -float(order.get("decay_rate", 0.0)),
-                int(order.get("first_loaded_tick") or tick),
+                int(order["first_loaded_tick"]) if order.get("first_loaded_tick") is not None else int(tick),
                 str(order["id"]),
             ),
         )
