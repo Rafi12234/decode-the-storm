@@ -52,3 +52,25 @@ Run the single command: py scripts/phase4_benchmark.py
 This command runs the focused Phase 2/3/4 tests (excluding the duplicate full-map loop already covered by the benchmark), then one consolidated four-public-map Phase 3 regression benchmark with Phase 2 score guard and a weakest-map 240-frame replay. It additionally requires at least one recon scan on each public map that has a recon zone.
 
 The Phase 4 acceptance is not considered complete until the consolidated command passes.
+
+
+## Final acceptance result
+
+**PASSED** on main commit 8616ec83d6710cfcc6db60e7f457f900507df927.
+
+- Focused Phase 2/3/4 tests: 50 passed, 0 failures, 0 errors.
+- Four-map benchmark: passed.
+- Aggregate score: 534.744 (Phase 2 reference: 503.1355; improvement: +31.6085).
+- Public map scores:
+  - Valley Ops: 561.06
+  - Gale Corridor: 547.79
+  - Cold Chain Surge: 559.45
+  - Frontier Relay: 511.14
+- Recon: 1/1 scanned on Gale Corridor, Cold Chain Surge and Frontier Relay; Valley Ops has no recon zone (0/0).
+- All four maps: zero crashes, zero NFZ violations and zero invalid actions.
+- Determinism, runtime, AST security, sandbox loading and Phase 2 score-regression guard: passed.
+- Weakest-map replay: valid, 240 frames.
+
+GitHub Actions evidence: https://github.com/Rafi12234/decode-the-storm/actions/runs/52320866281
+
+The single consolidated acceptance command was used. The duplicate full-map unit test was intentionally excluded because the four-map benchmark already exercises all public scenarios end-to-end.

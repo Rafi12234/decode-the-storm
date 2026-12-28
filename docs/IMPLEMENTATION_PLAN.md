@@ -127,7 +127,7 @@ Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch,
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 
-**Status: IMPLEMENTED — CONSOLIDATED ACCEPTANCE PENDING**
+**Status: COMPLETE — CONSOLIDATED ACCEPTANCE PASSED**
 
 **Implementation**
 - [x] Recon-zone definitions are retained from initial_recon_zones, including future activation windows.
@@ -155,7 +155,7 @@ Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch,
 
 **Design record:** [Phase 4 implementation details](PHASE4_IMPLEMENTATION.md)
 
-The consolidated acceptance is still pending. Phase 5 begins only after this one run passes.
+**Final acceptance result (commit 8616ec83):** 50 focused tests passed; all four public maps passed security, sandbox, timing, determinism, safety and Phase 2 score-regression gates; recon scanned 1/1 zones on each map that has recon; the 240-frame weakest-map replay validated. Aggregate: 534.744 (+31.6085 versus Phase 2). Phase 5 is unblocked.
 
 ## Phase 5 — Regression, tuning and submission readiness (3:40–5:00 | 80 min)
 
