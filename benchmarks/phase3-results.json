@@ -3,8 +3,8 @@
   "phase": 3,
   "status": "passed",
   "engine_version": "2.1.0",
-  "generated_at_utc": "2026-12-28T14:53:14.491413+00:00",
-  "git_commit": "87833ec03befd4bacee018e76ec808ca1b6ec519",
+  "generated_at_utc": "2026-12-28T15:09:14.037315+00:00",
+  "git_commit": "81b3f1889aa53863f0f175fc566cdf4c5e3a9acf",
   "preflight_exit_code": 0,
   "global_checks": {
     "ast_security": true,
@@ -23,10 +23,10 @@
   },
   "phase3_public_aggregate": {
     "complete": true,
-    "average_score": 541.81,
-    "minimum_score": 478.62,
-    "final_score": 522.853,
-    "delta_vs_phase2": 19.7175,
+    "average_score": 551.1025,
+    "minimum_score": 504.36,
+    "final_score": 537.0797,
+    "delta_vs_phase2": 33.9442,
     "score_guard": true,
     "guard_policy": "aggregate may not regress by more than 10 points; no map may regress by more than 15 points"
   },
@@ -35,15 +35,15 @@
       "scenario_id": "pub_01_valley_ops",
       "status": "passed",
       "score": {
-        "total": 558.15,
-        "delivery_value": 214.7,
-        "ontime_sla": 113.8,
-        "energy_efficiency": 93.5,
+        "total": 566.29,
+        "delivery_value": 219.9,
+        "ontime_sla": 117.0,
+        "energy_efficiency": 93.8,
         "fleet_safety": 125.0,
-        "early_bonus": 11.1
+        "early_bonus": 10.6
       },
       "operations": {
-        "delivered": 82,
+        "delivered": 84,
         "total_orders": 145,
         "recon_scanned": 0,
         "recon_total": 0,
@@ -53,10 +53,10 @@
       },
       "fleet": "S:1 R:5 H:2 ($930/$1000, draft)",
       "runtime_ms": {
-        "init_cpu": 16.53,
-        "decide_cpu_total": 743.5,
-        "average_tick_wall": 3.095,
-        "max_tick_wall": 15.744
+        "init_cpu": 19.81,
+        "decide_cpu_total": 553.46,
+        "average_tick_wall": 2.307,
+        "max_tick_wall": 8.303
       },
       "checks": {
         "metrics": true,
@@ -68,16 +68,16 @@
       },
       "failures": [],
       "phase2_baseline_score": 510.34,
-      "score_delta_vs_phase2": 47.81
+      "score_delta_vs_phase2": 55.95
     },
     {
       "scenario_id": "pub_02_gale_corridor",
       "status": "passed",
       "score": {
-        "total": 562.45,
-        "delivery_value": 220.0,
-        "ontime_sla": 110.2,
-        "energy_efficiency": 94.2,
+        "total": 577.18,
+        "delivery_value": 227.9,
+        "ontime_sla": 118.7,
+        "energy_efficiency": 92.5,
         "fleet_safety": 125.0,
         "early_bonus": 13.1
       },
@@ -92,10 +92,10 @@
       },
       "fleet": "S:2 R:4 H:3 ($1050/$1050, draft)",
       "runtime_ms": {
-        "init_cpu": 20.63,
-        "decide_cpu_total": 1113.79,
-        "average_tick_wall": 4.635,
-        "max_tick_wall": 32.213
+        "init_cpu": 31.53,
+        "decide_cpu_total": 1237.73,
+        "average_tick_wall": 5.152,
+        "max_tick_wall": 21.546
       },
       "checks": {
         "metrics": true,
@@ -107,21 +107,21 @@
       },
       "failures": [],
       "phase2_baseline_score": 537.11,
-      "score_delta_vs_phase2": 25.34
+      "score_delta_vs_phase2": 40.07
     },
     {
       "scenario_id": "pub_03_cold_chain_surge",
       "status": "passed",
       "score": {
-        "total": 568.02,
-        "delivery_value": 222.8,
-        "ontime_sla": 115.0,
-        "energy_efficiency": 93.9,
+        "total": 556.58,
+        "delivery_value": 218.3,
+        "ontime_sla": 110.5,
+        "energy_efficiency": 91.8,
         "fleet_safety": 125.0,
-        "early_bonus": 11.3
+        "early_bonus": 11.0
       },
       "operations": {
-        "delivered": 98,
+        "delivered": 97,
         "total_orders": 160,
         "recon_scanned": 1,
         "recon_total": 1,
@@ -131,10 +131,10 @@
       },
       "fleet": "S:3 R:4 H:2 ($980/$1000, draft)",
       "runtime_ms": {
-        "init_cpu": 19.02,
-        "decide_cpu_total": 490.2,
-        "average_tick_wall": 2.039,
-        "max_tick_wall": 10.287
+        "init_cpu": 25.09,
+        "decide_cpu_total": 648.76,
+        "average_tick_wall": 2.696,
+        "max_tick_wall": 16.78
       },
       "checks": {
         "metrics": true,
@@ -146,21 +146,21 @@
       },
       "failures": [],
       "phase2_baseline_score": 558.41,
-      "score_delta_vs_phase2": 9.61
+      "score_delta_vs_phase2": -1.83
     },
     {
       "scenario_id": "pub_04_frontier_relay",
       "status": "passed",
       "score": {
-        "total": 478.62,
-        "delivery_value": 163.5,
-        "ontime_sla": 85.0,
-        "energy_efficiency": 94.2,
+        "total": 504.36,
+        "delivery_value": 181.2,
+        "ontime_sla": 92.0,
+        "energy_efficiency": 94.7,
         "fleet_safety": 125.0,
-        "early_bonus": 10.9
+        "early_bonus": 11.5
       },
       "operations": {
-        "delivered": 56,
+        "delivered": 61,
         "total_orders": 145,
         "recon_scanned": 1,
         "recon_total": 1,
@@ -170,10 +170,10 @@
       },
       "fleet": "S:2 R:3 H:4 ($1090/$1100, draft)",
       "runtime_ms": {
-        "init_cpu": 18.3,
-        "decide_cpu_total": 1004.33,
-        "average_tick_wall": 4.188,
-        "max_tick_wall": 12.784
+        "init_cpu": 32.11,
+        "decide_cpu_total": 1309.39,
+        "average_tick_wall": 5.452,
+        "max_tick_wall": 47.112
       },
       "checks": {
         "metrics": true,
@@ -185,14 +185,15 @@
       },
       "failures": [],
       "phase2_baseline_score": 467.6,
-      "score_delta_vs_phase2": 11.02
+      "score_delta_vs_phase2": 36.76
     }
   ],
   "weakest_map_replay": {
     "valid": true,
     "scenario_id": "pub_04_frontier_relay",
     "exit_code": 0,
-    "file_size_bytes": 2901929,
+    "file_size_bytes": 2867571,
     "frame_count": 240
-  }
+  },
+  "measurement_context": "Local consolidated Phase 4 acceptance on the exact integrated controller and test files in this commit."
 }

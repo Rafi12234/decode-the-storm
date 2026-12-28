@@ -147,13 +147,15 @@ Phase 3 supplemental audit fixes and the integrated Phase 4 controller are descr
 **Single consolidated command:** py scripts/phase4_benchmark.py
 
 **Acceptance gates**
-- Focused Phase 2/3/4 regression tests pass.
+- Full Phase 1–4 regression suite passes.
 - All four public maps pass sandbox, deterministic-run, timing, crash, NFZ, invalid-action and Phase 2 score-regression checks.
 - Recon coverage is non-zero on every public map that contains a recon zone.
 - The weakest-map replay contains exactly 240 ordered frames.
 - Batch and relay mechanics are covered by deterministic synthetic tests.
 
 **Design record:** [Phase 4 implementation details](PHASE4_IMPLEMENTATION.md)
+
+**Integrated audit acceptance:** 169 tests passed; the four-map benchmark and recon/replay gates passed. Aggregate 537.07975. See [current evidence](../benchmarks/phase3-results.json).
 
 **Original acceptance result (commit 8616ec83):** 50 focused tests passed; all four public maps passed security, sandbox, timing, determinism, safety and Phase 2 score-regression gates; recon scanned 1/1 zones on each map that has recon; the 240-frame weakest-map replay validated. Aggregate: 534.744 (+31.6085 versus Phase 2). Phase 5 is unblocked.
 

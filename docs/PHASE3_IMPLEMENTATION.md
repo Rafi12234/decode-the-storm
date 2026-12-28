@@ -18,7 +18,7 @@ Phase 3 covers routing, mission energy and charging. The audit follow-up also ha
 
 When core roles exceed the budget or fleet cap, the draft prioritizes a Heavy if affordable, then a Runner or Scout. The planner spends spare budget beyond the usual role targets when more slots are available. A hub with zero charging pads can serve as a landing refuge. The planner excludes it from charging and mission return options.
 
-Spare Scouts can approach an active zone within sensor range if the trip and return fit the battery reserve. Deliveries take priority. Phase 4 still covers recon scheduling across the fleet, batching and relay transfers.
+PR #4 used spare Scouts for nearby active-zone scans. The integrated controller retains the Phase 4 recon-window scheduler, sensor-aware dispatch, batching and relay planners.
 
 ## Routing design
 
@@ -75,9 +75,9 @@ The Phase 3 workflow runs:
 
 The acceptance gates are zero crashes, zero NFZ violations, zero invalid actions, passing security/sandbox/timing/determinism checks, a valid 240-tick replay, and no more than a 10-point aggregate / 15-point per-map regression from Phase 2.
 
-## Phase 3 audit rerun
+## Original PR #4 audit rerun
 
-On 28 December 2026, local verification of controller commit `87833ec` passed all 154 tests, including 40 full-length wind variants. The four public maps also passed the official repeated-run checks with zero crashes, NFZ violations or invalid actions. The [saved benchmark](../benchmarks/phase3-results.json) records the measured scores and timings.
+On 28 December 2026, local verification of controller commit `87833ec` passed all 154 tests, including 40 full-length wind variants. The four public maps also passed the official repeated-run checks with zero crashes, NFZ violations or invalid actions. The following table records that historical controller; the saved benchmark now tracks the integrated revision.
 
 | Public map | Audited `76cedb3` | After fixes | Recon | Decision CPU (ms) |
 |---|---:|---:|---:|---:|
@@ -127,4 +127,26 @@ Integrated workflow evidence:
 - Wind and battery costs are estimated from the available observation and physics constants. The planner adds margins and replans every tick rather than assuming the estimate is exact.
 - An airborne diversion cannot guarantee survival if the remaining charge is physically insufficient. If every route is blocked, the controller waits and replans.
 
-The integrated Phase 3 acceptance checkpoint has passed. Phase 4 is now unblocked.
+## Supplemental audit and Phase 4 integration
+
+The supplemental report reproduced four controller bugs on the PR #4 snapshot. Five focused regression methods cover the new cases.
+
+- NFZ edges distinguish the true restricted radius from the planning buffer. An enclosed drone may only exit along an outward chord; the immediate wind-displaced action checks the same radial condition.
+- Storm drain is estimated from the travelled length inside conservative storm envelopes, allowing for slow storm travel and an extra boundary tick. Overlapping exposure is capped at the full storm multiplier.
+- Corridor pruning transitively includes offset NFZs whose padded circles can obstruct an included waypoint ring.
+- Storm predictions cache the complete 40-tick trajectory with forecast wind applied at the next environment tick, using the engine's reflection rule for intrinsic velocity.
+- Phase 4 recon, batching, freshness and relay coordination stay intact. Cargo recovery accounts for remaining payload after the next delivery, and zero-pad depots cannot serve as powered return hubs.
+- Automatic validation now uses the consolidated Phase 4 workflow on pushes and pull requests, including test-only changes. The Phase 3 workflow remains available manually. Both artifact directories are ignored.
+
+The integrated controller uses the same unchanged engine and public maps. The seeded dense fixture used 13.72 seconds of decision CPU and 181.66 ms peak tick wall time on the local machine, with 73 deliveries and no crashes, NFZ violations or invalid actions. The original audit fixture and private judging maps were unavailable.
+
+All 169 discovered tests passed, including all 40 wind variants and the ten Phase 4 feature tests. The current [benchmark evidence](../benchmarks/phase3-results.json) records this integrated controller. The original Phase 2 reference remains frozen.
+
+| Map | Phase 4 before integration | Integrated score | Decision CPU (ms) |
+|---|---:|---:|---:|
+| Valley Ops | 561.06 | 566.29 | 553.46 |
+| Gale Corridor | 547.79 | 577.18 | 1237.73 |
+| Cold Chain Surge | 559.45 | 556.58 | 648.76 |
+| Frontier Relay | 511.14 | 504.36 | 1309.39 |
+
+Aggregate: **537.07975** (+2.33575 versus the original Phase 4 acceptance and +33.94425 versus Phase 2). Recon coverage passed, all four maps had zero safety incidents, and the weakest-map replay matched the score and contained 240 frames.
