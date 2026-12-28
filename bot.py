@@ -1846,6 +1846,21 @@ class SkyFleetController:
                     if str(order.get("hub_id")) == str(docked_for_batch["id"]):
                         groups.setdefault(str(order.get("hub_id")), []).append(order)
                 group = groups.get(str(docked_for_batch["id"]), [])[:3]
+                # If another free drone is already docked at this hub and can
+                # carry the same work, parallel single-order sorties win over
+                # consolidating both jobs onto one aircraft.
+                parallel_drone_available = any(
+                    str(other["id"]) != drone_id
+                    and not other.get("crashed", False)
+                    and not other.get("cargo")
+                    and str(other["id"]) not in busy_drones
+                    and float(other.get("max_payload", 0.0))
+                        >= max((float(order["weight"]) for order in group), default=float("inf"))
+                    and self._at_hub(other, docked_for_batch)
+                    for other in drones
+                )
+                if parallel_drone_available:
+                    group = []
                 evaluated_pairs = 0
                 for first_index in range(len(group)):
                     for second_index in range(first_index + 1, len(group)):
