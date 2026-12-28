@@ -1833,15 +1833,17 @@ class SkyFleetController:
                     single_scores[order_id] = float(plan["score"])
                     bids.append((-float(plan["score"]), drone_id, (order_id,), "single", None))
 
-            groups: dict[str, list[dict]] = {}
-            for negative_quick_score, order_id, order in quick_candidates[:12]:
-                groups.setdefault(str(order.get("hub_id")), []).append(order)
-            evaluated_pairs = 0
-            for group_hub in sorted(groups):
-                group = groups[group_hub][:3]
+            docked_for_batch = self._docked_hub(drone, hubs)
+            if docked_for_batch is not None:
+                groups: dict[str, list[dict]] = {}
+                for negative_quick_score, order_id, order in quick_candidates[:12]:
+                    if str(order.get("hub_id")) == str(docked_for_batch["id"]):
+                        groups.setdefault(str(order.get("hub_id")), []).append(order)
+                group = groups.get(str(docked_for_batch["id"]), [])[:3]
+                evaluated_pairs = 0
                 for first_index in range(len(group)):
                     for second_index in range(first_index + 1, len(group)):
-                        if evaluated_pairs >= 4:
+                        if evaluated_pairs >= 3:
                             break
                         evaluated_pairs += 1
                         pair = [group[first_index], group[second_index]]
@@ -1857,10 +1859,6 @@ class SkyFleetController:
                                 -float(batch_plan["score"]), drone_id,
                                 tuple(batch_plan["sequence"]), "batch", batch_plan,
                             ))
-                    if evaluated_pairs >= 4:
-                        break
-                if evaluated_pairs >= 4:
-                    break
 
         bids.sort(key=lambda bid: (bid[0], bid[1], bid[2]))
         for negative_score, drone_id, order_ids, kind, plan in bids:
