@@ -1089,7 +1089,7 @@ class SkyFleetController:
         if any(str(order.get("hub_id")) != hub_id for order in orders):
             return None
         source = hub_by_id.get(hub_id)
-        if source is None:
+        if source is None or not self._at_hub(drone, source):
             return None
         total_weight = sum(float(order.get("weight", 0.0)) for order in orders)
         max_payload = float(drone.get("max_payload", 0.0))
@@ -1728,20 +1728,28 @@ class SkyFleetController:
                     str(hub["id"]),
                 ),
             )[:3]
-            for hub in nearest_hubs:
-                for receiver in drones:
+            for hub in nearest_hubs[:2]:
+                receivers = sorted(
+                    (
+                        receiver for receiver in drones
+                        if str(receiver["id"]) != sender_id
+                        and not receiver.get("crashed", False)
+                        and not receiver.get("cargo")
+                        and str(receiver["id"]) not in relay_reserved
+                        and str(receiver["id"]) not in recon_reserved
+                        and str(receiver["id"]) not in planned_actions
+                        and str(receiver["id"]) not in self.assignments
+                        and str(receiver["id"]) not in self.batch_assignments
+                        and self._at_hub(receiver, hub)
+                    ),
+                    key=lambda item: (-float(item.get("max_speed", 0.0)), str(item["id"])),
+                )[:2]
+                for receiver in receivers:
                     receiver_id = str(receiver["id"])
-                    if (
-                        receiver_id == sender_id
-                        or receiver.get("crashed", False)
-                        or receiver.get("cargo")
-                        or receiver_id in relay_reserved
-                        or receiver_id in recon_reserved
-                        or receiver_id in planned_actions
-                        or receiver_id in self.assignments
-                        or receiver_id in self.batch_assignments
-                        or not self._at_hub(receiver, hub)
-                    ):
+                    if distance(
+                        float(sender["x"]), float(sender["y"]),
+                        float(hub["x"]), float(hub["y"]),
+                    ) > float(sender["max_speed"]) * 6.0:
                         continue
                     plan = self._relay_candidate(sender, order, receiver, hub, state, drone_order)
                     if plan is not None:
@@ -1830,10 +1838,10 @@ class SkyFleetController:
                 groups.setdefault(str(order.get("hub_id")), []).append(order)
             evaluated_pairs = 0
             for group_hub in sorted(groups):
-                group = groups[group_hub][:4]
+                group = groups[group_hub][:3]
                 for first_index in range(len(group)):
                     for second_index in range(first_index + 1, len(group)):
-                        if evaluated_pairs >= 8:
+                        if evaluated_pairs >= 4:
                             break
                         evaluated_pairs += 1
                         pair = [group[first_index], group[second_index]]
@@ -1849,9 +1857,9 @@ class SkyFleetController:
                                 -float(batch_plan["score"]), drone_id,
                                 tuple(batch_plan["sequence"]), "batch", batch_plan,
                             ))
-                    if evaluated_pairs >= 8:
+                    if evaluated_pairs >= 4:
                         break
-                if evaluated_pairs >= 8:
+                if evaluated_pairs >= 4:
                     break
 
         bids.sort(key=lambda bid: (bid[0], bid[1], bid[2]))
