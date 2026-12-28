@@ -85,6 +85,28 @@ class Phase3RoutingTests(unittest.TestCase):
         self.assertGreater(route["eta"], 0)
         self.assertGreater(route["energy"], 0.0)
 
+    def test_direct_route_reuses_its_initial_segment_estimate(self):
+        controller = make_controller()
+        state = make_state()
+        original = controller._segment_info
+        calls = 0
+
+        def counted_segment(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            return original(*args, **kwargs)
+
+        controller._segment_info = counted_segment
+        first = controller._route_plan(
+            (100.0, 500.0), (400.0, 500.0), "RUNNER", 0.0, state, 0
+        )
+        second = controller._route_plan(
+            (100.0, 500.0), (400.0, 500.0), "RUNNER", 0.0, state, 0
+        )
+        self.assertIsNotNone(first)
+        self.assertEqual(first, second)
+        self.assertEqual(calls, 1, "Direct route must not repeat segment weather/hazard checks")
+
     def test_active_nfz_is_routed_around(self):
         controller = make_controller()
         zone = {
