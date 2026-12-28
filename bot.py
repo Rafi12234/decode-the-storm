@@ -37,6 +37,17 @@ class SkyFleetController:
         self.map_size = float(config.get("map_size", 1000.0))
         self.max_ticks = int(config.get("max_ticks", 240))
         self.assignments: dict[str, str] = {}
+        self.batch_assignments: dict[str, tuple[str, ...]] = {}
+        self.cargo_sequences: dict[str, tuple[str, ...]] = {}
+        self.recon_zone_defs = {
+            str(zone["id"]): dict(zone)
+            for zone in config.get("initial_recon_zones", [])
+            if zone.get("id") is not None
+        }
+        self.recon_assignments: dict[str, str] = {}
+        self.recon_completed_zones: set[str] = set()
+        self.relay_plans: dict[str, dict] = {}
+        self.pending_relay_loads: dict[str, dict] = {}
         self.wind_drift = float(config.get("wind_drift_factor", WIND_DRIFT_FACTOR))
         self.storm_wind_coupling = float(config.get("storm_wind_coupling", STORM_WIND_COUPLING))
         self.route_cache: dict[tuple, dict | None] = {}
@@ -900,11 +911,12 @@ class SkyFleetController:
         max_battery = float(drone["max_battery"])
         if float(drone["battery"]) + 1e-6 < direct_energy + max(8.0, max_battery * 0.10):
             return None
-        priority = PRIORITY_WEIGHT.get(str(order.get("priority", "STANDARD")), 1.0)
-        freshness = 1.0
-        if order.get("perishable", False):
-            freshness = max(0.35, 1.0 - float(order.get("decay_rate", 0.0)) * (delivery_eta + 1))
-        reward = float(order.get("base_reward", 0.0)) * priority * freshness
+        load_tick = (
+            int(order["first_loaded_tick"])
+            if order.get("first_loaded_tick") is not None
+            else int(state["tick"]) + pickup_eta
+        )
+        reward = self._projected_order_value(order, estimated_delivery, load_tick)
         travel_ticks = max(1, pickup_eta + delivery_eta + return_eta + 2)
         return reward / (travel_ticks * (1.0 + direct_energy / max(1.0, max_battery) * 0.25))
 
@@ -1007,22 +1019,9 @@ class SkyFleetController:
         if battery + 1e-6 < estimated_energy:
             return None
 
-        deadline_tick = int(order.get("deadline_tick", expire_tick))
-        on_time = estimated_delivery_tick <= deadline_tick
-        priority = str(order.get("priority", "STANDARD"))
-        priority_value = PRIORITY_WEIGHT.get(priority, 1.0)
-        freshness = 1.0
-        if order.get("perishable", False):
-            decay = float(order.get("decay_rate", 0.0))
-            freshness = max(0.35, 1.0 - decay * (int(delivery_route["eta"]) + 1))
-        late_factor = 1.0 if on_time else 0.45
-        early_factor = 1.0
-        if on_time and priority in ("CRITICAL", "URGENT"):
-            span = max(1, deadline_tick - int(order.get("spawn_tick", tick)))
-            slack = max(0, deadline_tick - estimated_delivery_tick)
-            early_factor += 0.18 * min(1.0, slack / span)
-
-        reward = float(order["base_reward"]) * priority_value * freshness
+        reward = self._projected_order_value(
+            order, estimated_delivery_tick, tick + int(pickup_route["eta"])
+        )
         travel_ticks = max(
             1,
             int(pickup_route["eta"]) + int(delivery_route["eta"])
@@ -1042,6 +1041,250 @@ class SkyFleetController:
                 "delivery": int(delivery_route["eta"]),
                 "return": int(best_return["eta"]),
             },
+        }
+
+    def _freshness_at(self, order: dict, delivery_tick: int, load_tick: int) -> float:
+        if not order.get("perishable", False):
+            return 1.0
+        decay = float(order.get("decay_rate", 0.0))
+        if decay <= 0.0:
+            return 1.0
+        first_loaded = order.get("first_loaded_tick")
+        origin_tick = int(first_loaded) if first_loaded is not None else int(load_tick)
+        transit = max(0, int(delivery_tick) - origin_tick)
+        return max(0.35, min(1.0, 1.0 - decay * transit))
+
+    def _projected_order_value(self, order: dict, delivery_tick: int, load_tick: int) -> float:
+        priority = str(order.get("priority", "STANDARD"))
+        priority_value = PRIORITY_WEIGHT.get(priority, 1.0)
+        deadline_tick = int(order.get("deadline_tick", order.get("expire_tick", self.max_ticks)))
+        on_time = int(delivery_tick) <= deadline_tick
+        freshness = self._freshness_at(order, delivery_tick, load_tick)
+        early_factor = 1.0
+        if on_time and priority in ("CRITICAL", "URGENT"):
+            span = max(1, deadline_tick - int(order.get("spawn_tick", load_tick)))
+            slack = max(0, deadline_tick - int(delivery_tick))
+            early_factor += 0.18 * min(1.0, slack / span)
+        late_factor = 1.0 if on_time else 0.45
+        return (
+            float(order.get("base_reward", 0.0))
+            * priority_value
+            * freshness
+            * late_factor
+            * early_factor
+        )
+
+    def _batch_plan(
+        self, drone: dict, orders: list[dict], state: dict, hub_by_id: dict
+    ) -> dict | None:
+        if len(orders) != 2 or drone.get("cargo") or drone.get("crashed", False):
+            return None
+        if any(
+            order.get("status") != "AVAILABLE"
+            or order.get("assigned_drone") not in (None, "")
+            for order in orders
+        ):
+            return None
+        hub_id = str(orders[0].get("hub_id"))
+        if any(str(order.get("hub_id")) != hub_id for order in orders):
+            return None
+        source = hub_by_id.get(hub_id)
+        if source is None:
+            return None
+        total_weight = sum(float(order.get("weight", 0.0)) for order in orders)
+        max_payload = float(drone.get("max_payload", 0.0))
+        if total_weight > max_payload + 1e-6:
+            return None
+
+        single_plans = [
+            self._task_plan(drone, order, state, hub_by_id)
+            for order in orders
+        ]
+        if any(plan is None for plan in single_plans):
+            return None
+        separate_ticks = sum(
+            int(plan["route_eta"]["pickup"])
+            + int(plan["route_eta"]["delivery"])
+            + int(plan["route_eta"]["return"])
+            + 2
+            for plan in single_plans
+        )
+        if separate_ticks <= 0:
+            return None
+
+        tick = int(state["tick"])
+        start = (float(drone["x"]), float(drone["y"]))
+        pickup_goal = (float(source["x"]), float(source["y"]))
+        pickup_route = self._route_plan(
+            start, pickup_goal, str(drone["drone_class"]), 0.0,
+            state, tick, self.dock_radius,
+        )
+        if pickup_route is None:
+            return None
+        load_tick = tick + int(pickup_route["eta"])
+        departure_tick = load_tick + 1
+        delivery_start = start if self._at_hub(drone, source) else pickup_goal
+        max_battery = float(drone["max_battery"])
+        battery = float(drone["battery"])
+        reserve = max(12.0, max_battery * 0.20)
+        best = None
+
+        for sequence in (orders, list(reversed(orders))):
+            current = delivery_start
+            payload_remaining = total_weight
+            elapsed = departure_tick
+            energy_used = float(pickup_route["energy"])
+            total_value = 0.0
+            delivery_ticks = []
+            valid = True
+            for order in sequence:
+                target = (float(order["x"]), float(order["y"]))
+                route = self._route_plan(
+                    current, target, str(drone["drone_class"]),
+                    payload_remaining, state, elapsed, self.delivery_radius,
+                )
+                if route is None:
+                    valid = False
+                    break
+                delivery_tick = elapsed + int(route["eta"]) + 1
+                expire_tick = int(order.get("expire_tick", order.get("deadline_tick", tick)))
+                if delivery_tick > expire_tick:
+                    valid = False
+                    break
+                total_value += self._projected_order_value(order, delivery_tick, load_tick)
+                energy_used += float(route["energy"])
+                delivery_ticks.append(delivery_tick)
+                payload_remaining = max(0.0, payload_remaining - float(order["weight"]))
+                current = target
+                elapsed = delivery_tick + 1
+            if not valid:
+                continue
+
+            best_return = None
+            best_return_cost = float("inf")
+            for hub in state.get("hubs", []):
+                return_route = self._route_plan(
+                    current, (float(hub["x"]), float(hub["y"])),
+                    str(drone["drone_class"]), 0.0, state, elapsed, self.dock_radius,
+                )
+                if return_route is None:
+                    continue
+                arrival_tick = elapsed + int(return_route["eta"])
+                if arrival_tick >= self.max_ticks:
+                    continue
+                required = energy_used + float(return_route["energy"]) + reserve
+                if battery + 1e-6 < required:
+                    continue
+                if not self._hub_power_available_at(hub, arrival_tick, state):
+                    continue
+                pads = max(1.0, float(hub.get("charge_pads", 1)))
+                pressure = float(hub.get("occupied_pads", 0)) / pads
+                cost = (
+                    float(return_route["energy"])
+                    + int(return_route["eta"]) * 0.20
+                    + pressure * 10.0
+                    + float(hub.get("waiting_orders", 0)) * 0.015
+                )
+                if cost < best_return_cost:
+                    best_return_cost = cost
+                    best_return = {
+                        "hub_id": str(hub["id"]),
+                        "eta": int(return_route["eta"]),
+                        "energy": float(return_route["energy"]),
+                        "arrival_tick": arrival_tick,
+                    }
+            if best_return is None:
+                continue
+
+            travel_ticks = max(1, int(best_return["arrival_tick"]) - tick)
+            if travel_ticks >= separate_ticks * 0.92:
+                continue
+            required_energy = energy_used + float(best_return["energy"]) + reserve
+            energy_factor = 1.0 + required_energy / max(1.0, max_battery) * 0.25
+            payload_fit = 0.96 + 0.08 * min(1.0, total_weight / max(1.0, max_payload))
+            score = total_value * payload_fit / (travel_ticks * energy_factor)
+            if best is None or score > best["score"]:
+                best = {
+                    "score": score,
+                    "sequence": tuple(str(order["id"]) for order in sequence),
+                    "order_ids": tuple(str(order["id"]) for order in orders),
+                    "source_hub_id": hub_id,
+                    "delivery_ticks": tuple(delivery_ticks),
+                    "travel_ticks": travel_ticks,
+                    "separate_ticks": separate_ticks,
+                    "energy_required": required_energy,
+                    "return_hub_id": best_return["hub_id"],
+                }
+        return best
+
+    def _recon_plan(self, drone: dict, zone: dict, state: dict) -> dict | None:
+        if drone.get("crashed", False) or drone.get("cargo"):
+            return None
+        dclass = str(drone.get("drone_class", ""))
+        sensor_radius = float(
+            drone.get("sensor_radius", self.specs.get(dclass, {}).get("sensor_radius", 0.0))
+        )
+        if sensor_radius <= 0.0:
+            return None
+        tick = int(state["tick"])
+        active_tick = int(zone.get("active_tick", tick))
+        expire_tick = int(zone.get("expire_tick", self.max_ticks))
+        if tick > expire_tick:
+            return None
+        start = (float(drone["x"]), float(drone["y"]))
+        center = (float(zone["x"]), float(zone["y"]))
+        stage_radius = sensor_radius if tick >= active_tick else sensor_radius + 18.0
+        route = self._route_plan(start, center, dclass, 0.0, state, tick, stage_radius)
+        if route is None:
+            return None
+        arrival_tick = tick + int(route["eta"])
+        scan_tick = max(active_tick, arrival_tick)
+        if scan_tick > expire_tick:
+            return None
+        wait_until = tick
+        if tick < active_tick:
+            wait_until = max(tick, active_tick - int(route["eta"]) - 2)
+
+        max_battery = float(drone["max_battery"])
+        reserve = max(12.0, max_battery * 0.20)
+        battery = float(drone["battery"])
+        best_return_cost = float("inf")
+        best_return = None
+        for hub in state.get("hubs", []):
+            return_route = self._route_plan(
+                center, (float(hub["x"]), float(hub["y"])), dclass, 0.0,
+                state, scan_tick + 1, self.dock_radius,
+            )
+            if return_route is None:
+                continue
+            return_arrival = scan_tick + 1 + int(return_route["eta"])
+            if return_arrival >= self.max_ticks:
+                continue
+            if battery + 1e-6 < float(route["energy"]) + float(return_route["energy"]) + reserve:
+                continue
+            if not self._hub_power_available_at(hub, return_arrival, state):
+                continue
+            pads = max(1.0, float(hub.get("charge_pads", 1)))
+            pressure = float(hub.get("occupied_pads", 0)) / pads
+            cost = float(return_route["energy"]) + int(return_route["eta"]) * 0.20 + pressure * 10.0
+            if cost < best_return_cost:
+                best_return_cost = cost
+                best_return = hub
+        if best_return is None:
+            return None
+
+        hidden_count = max(1, int(zone.get("hidden_order_count", 1)))
+        role_bonus = 2.0 if dclass == "SCOUT" else (0.85 if dclass == "RUNNER" else 0.50)
+        delay = max(0, wait_until - tick)
+        score = hidden_count * role_bonus / (int(route["eta"]) + delay + 5.0)
+        return {
+            "eta": int(route["eta"]),
+            "scan_tick": scan_tick,
+            "wait_until": wait_until,
+            "sensor_radius": sensor_radius,
+            "stage_radius": stage_radius,
+            "score": score,
+            "return_hub_id": str(best_return["id"]),
         }
 
     def _cargo_target(self, drone: dict, order_by_id: dict) -> dict | None:
