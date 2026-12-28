@@ -678,7 +678,9 @@ class SkyFleetController:
         if source is None or float(order.get("weight", 0.0)) > float(drone["max_payload"]) + 1e-6:
             return None
         dclass = str(drone["drone_class"])
-        speed = max(4.0, float(drone["max_speed"]))
+        # Optimistic wind allowance keeps the shortlist from discarding a
+        # genuinely feasible job before the full forecast-aware route check.
+        speed = max(4.0, float(drone["max_speed"]) + 6.0)
         pickup = max(0.0, distance(
             float(drone["x"]), float(drone["y"]),
             float(source["x"]), float(source["y"]),
@@ -772,6 +774,10 @@ class SkyFleetController:
         if estimated_delivery_tick > expire_tick:
             return None
 
+        max_battery = float(drone["max_battery"])
+        battery = float(drone["battery"])
+        reserve = max(12.0, max_battery * 0.20)
+        prefix_energy = float(pickup_route["energy"]) + float(delivery_route["energy"])
         best_return = None
         best_return_cost = float("inf")
         for hub in state.get("hubs", []):
@@ -784,11 +790,14 @@ class SkyFleetController:
                 continue
             if estimated_delivery_tick + int(return_route["eta"]) >= self.max_ticks:
                 continue
+            # Consider only return hubs that leave the mandatory reserve intact.
+            if battery + 1e-6 < prefix_energy + float(return_route["energy"]) + reserve:
+                continue
             arrival_tick = estimated_delivery_tick + int(return_route["eta"])
             powered = self._hub_power_available_at(hub, arrival_tick, state)
             pads = max(1.0, float(hub.get("charge_pads", 1)))
             pad_pressure = float(hub.get("occupied_pads", 0)) / pads
-            power_penalty = 0.0 if powered else max(20.0, float(drone["max_battery"]) * 0.28)
+            power_penalty = 0.0 if powered else max(20.0, max_battery * 0.28)
             cost = (
                 float(return_route["energy"])
                 + float(return_route["eta"]) * 0.20
@@ -806,15 +815,7 @@ class SkyFleetController:
         if best_return is None:
             return None
 
-        max_battery = float(drone["max_battery"])
-        battery = float(drone["battery"])
-        reserve = max(12.0, max_battery * 0.20)
-        estimated_energy = (
-            float(pickup_route["energy"])
-            + float(delivery_route["energy"])
-            + float(best_return["energy"])
-            + reserve
-        )
+        estimated_energy = prefix_energy + float(best_return["energy"]) + reserve
         if battery + 1e-6 < estimated_energy:
             return None
 
