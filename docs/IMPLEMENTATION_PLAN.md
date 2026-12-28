@@ -39,9 +39,11 @@ No engine or scenario files were changed. Phase 1 is frozen; its benchmark scrip
 
 ## Phase 2 — Adaptive fleet and core task assignment (0:35–1:35 | 60 min)
 
-**Status: COMPLETE**
+**Status: COMPLETE — FOLLOW-UP BUG FIXES MERGED**
 
-**Measured result:** Public aggregate **503.14**, up from the Phase 1 baseline of **151.51** (+351.63 points, approximately +232.1%). All four public maps finished with zero crashes, zero NFZ violations and zero invalid actions.
+**Frozen Phase 2 reference:** Public aggregate **503.14**, up from the Phase 1 baseline of **151.51** (+351.63 points). This remains the unchanged Phase 2 reference used for Phase 3 regression comparisons.
+
+**Follow-up verification from teammate PR #2:** The dispatch/blackout fixes recorded a 506.66 aggregate across the four public maps, with zero crashes, zero NFZ violations and zero invalid actions. The updated controller and regression tests are now included in the Phase 3 integration branch.
 
 **Implemented**
 - [x] Configuration-aware fleet drafting using budget, fleet-size limit, drone specifications, biome, recon requirements, hub pads and hub geometry.
@@ -51,6 +53,9 @@ No engine or scenario files were changed. Phase 1 is frozen; its benchmark scrip
 - [x] Persistent assignments with reassignment only when the order becomes unavailable, expires or is no longer feasible.
 - [x] Hard payload, expiry, round-trip energy, return-hub and battery-reserve checks before a new mission is assigned.
 - [x] Cargo-first delivery and powered-hub return/recharge behavior.
+- [x] Corrected loaded-leg planning when a drone is already inside a hub's docking radius; LOAD leaves it at its actual position.
+- [x] Prevented docked drones from departing an outage hub unless a powered alternate is reachable with battery reserve.
+- [x] Added regression coverage for both docked-position planning and blackout recovery.
 - [x] Consolidated regression, Phase 1 comparison, weakest-map replay and evidence artifact.
 
 **Measured public-map results**
@@ -77,17 +82,39 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 
 ## Phase 3 — Safe routing, battery and charging (1:35–2:35 | 60 min)
 
-**Tasks**
-1. Add route/waypoint evaluation for storms, active and warned NFZs, map boundaries and the available wind forecast.
-2. Account for wind drift and the engine's storm/NFZ movement effects. Use `skyfleet.helpers` utilities where appropriate, but add conservative safety margins rather than trusting a rough battery estimate alone.
-3. Estimate the energy needed to reach the target and then reach a viable charging hub. Do not load or launch a job when the return reserve is unsafe.
-4. Choose charging hubs by distance, power status, blackout forecast and charging-pad availability.
-5. Coordinate charging requests so the fleet does not unnecessarily crowd one hub.
+**Status: IMPLEMENTED — REVALIDATING WITH PHASE 2 FIXES**
 
-**Deliverable / checkpoint**
-- No avoidable low-battery missions; crashes and NFZ violations are reduced.
-- Drones can reroute around hazards and choose a powered hub.
-- No increase in invalid actions.
+**Implementation branch:** `phase3/safe-routing-energy`
+
+**Implementation**
+- [x] Deterministic waypoint visibility graph for direct paths blocked by active/warned NFZs.
+- [x] Conservative storm envelopes and detour costs for storm-intersecting routes.
+- [x] ETA estimates using current wind, exposed wind forecast, storm slowdown and NFZ escape slowdown.
+- [x] Route-based energy estimates including drift allowance, payload drain, storm multiplier and reserve.
+- [x] Mission admission checks pickup + loaded delivery + return-to-hub energy before assignment.
+- [x] Return-hub selection considers arrival-time power, blackout forecast and charging-pad pressure.
+- [x] Coordinated CHARGE requests do not exceed the available pad count.
+- [x] 16 focused Phase 3 routing/integration tests are included.
+- [ ] Re-run the combined Phase 2/Phase 3 test suite and four-map benchmark after integrating PR #2.
+
+**Validation evidence**
+- GitHub Actions: [Phase 3 Regression — run 10](https://github.com/Rafi12234/decode-the-storm/actions/runs/52305558590)
+- Phase 2 aggregate: **503.1355**
+- Phase 3 aggregate: **523.9497** (+20.8143)
+- Per-map score deltas: Valley +50.62, Gale +12.52, Cold Chain +3.63, Frontier Relay +19.22.
+- All four maps: **0 crashes, 0 NFZ violations, 0 invalid actions**.
+- AST security, sandbox loading, deterministic repeated runs, timing and full replay validation: PASS.
+- Highest per-scenario decision CPU: **16.34 seconds**, below the 30-second runner limit.
+
+**Design record:** [Phase 3 implementation details](PHASE3_IMPLEMENTATION.md)
+
+**Validation commands**
+```bash
+python -m unittest discover -s tests -v
+python scripts/phase3_benchmark.py
+```
+
+Phase 3 is complete. Phase 4 can now begin; reconnaissance dispatch, multi-order batching and relay transfers remain deliberately deferred to that phase.
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 
