@@ -13,7 +13,7 @@
 
 ## Phase 1 — Baseline, API and constraints (0:00–0:35 | 35 min)
 
-<badge color="success">COMPLETE</badge>
+**Status: COMPLETE**
 
 **Measured result:** Public aggregate **151.51** (average 173.49, minimum 100.22). The original starter bot remains unchanged.
 
