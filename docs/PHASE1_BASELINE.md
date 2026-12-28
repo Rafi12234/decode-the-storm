@@ -1,31 +1,33 @@
 # Phase 1 — Baseline, API and Competition Constraints
 
-**Implementation status:** Phase 1 tooling and source audit are implemented. The single consolidated runtime suite is intentionally run only after the implementation is complete.  
-**Baseline controller:** Original starter bot.py — preserved unchanged.  
+<badge>Not used in repository docs</badge>
+
+**Status: COMPLETE.** The implementation, consolidated four-map test, baseline artifact, and replay inspection are complete.  
+**Baseline controller:** Original starter bot.py — preserved unchanged (Git blob SHA: `9e96fda0a68e53c2136dd7a150bb7bf052b95383`).  
 **Engine:** Decode the Storm 2.1.0.
 
 ## 1. Phase 1 purpose
 
-Before improving the controller, establish a trustworthy benchmark and lock down the rules. Every later controller version will be compared against this exact starter baseline. The goal is to improve the competition result, not merely make the code look more advanced.
+Before improving the controller, establish a trustworthy benchmark and lock down the rules. Every later controller version must be compared against this exact starter baseline. The goal is to improve the competition result, not merely make the code look more advanced.
 
-The baseline run must produce real measurements. Do not fill scores with estimates or manually invented values.
+No scores in this document are estimates. They come from the official runner output captured by GitHub Actions.
 
 ## 2. Public scenario coverage
 
-The repository contains four public scenarios:
-
 | Scenario ID | Map |
 |---|---|
-| pub_01_valley_ops | Valley Ops |
-| pub_02_gale_corridor | Gale Corridor |
-| pub_03_cold_chain_surge | Cold Chain Surge |
-| pub_04_frontier_relay | Frontier Relay |
+| `pub_01_valley_ops` | Valley Ops |
+| `pub_02_gale_corridor` | Gale Corridor |
+| `pub_03_cold_chain_surge` | Cold Chain Surge |
+| `pub_04_frontier_relay` | Frontier Relay |
 
-The seven private scenarios are not present in the participant repository. They cannot be run locally. The controller must therefore use the live config/state and generalize to unseen layouts rather than hardcode the public map IDs or coordinates.
+The seven private scenarios are not present in the participant repository. They cannot be run locally. The controller must therefore use the live config/state and generalize to unseen layouts rather than hardcode public map IDs or coordinates.
 
-## 3. One consolidated Phase 1 test
+## 3. Consolidated Phase 1 test
 
-No repeated tests are required during implementation. Once all Phase 1 files are in place, run this **single command from the repository root**:
+Phase 1 was implemented first, then validated with one consolidated suite. No repeated manual tests were requested.
+
+The single command is:
 
 **Windows**
 ```powershell
@@ -37,77 +39,101 @@ py scripts/phase1_benchmark.py
 python3 scripts/phase1_benchmark.py
 ```
 
-The same command is run by GitHub Actions. It performs the complete Phase 1 validation in one controlled sequence:
+It performs the complete Phase 1 validation in one controlled sequence:
 
-1. Runs the official pre-submission checker with all four public scenarios: `run.py --check --all`.
-2. For each map, checks AST security, sandbox loading, fleet-draft validity, CPU/wall-clock limits, and deterministic behavior across two runs. The first run supplies the score and runtime baseline.
-3. Extracts the real per-map score breakdown, delivery/recon/safety statistics, fleet mix and runtime measurements.
+1. Runs the official pre-submission checker across all four public maps: `run.py --check --all`.
+2. Checks AST security, sandbox loading, fleet-draft validity, CPU/wall-clock limits, and deterministic behavior across two runs per map. The first run supplies the score and runtime baseline.
+3. Extracts per-map score components, delivery/recon/safety statistics, fleet mix and runtime.
 4. Calculates the public aggregate using `0.70 × average + 0.30 × minimum`.
-5. Runs one additional Cold Chain scenario solely to save a replay file for visual inspection. It does not repeat the full benchmark.
-6. Validates the replay JSON and creates machine-readable JSON and Markdown baseline reports.
+5. Runs one additional Cold Chain scenario only to save a replay for inspection; it does not repeat the full four-map benchmark.
+6. Validates the replay JSON and writes JSON/Markdown reports.
 
-The suite fails if a public scenario is missing, a required check fails, the runner output cannot be parsed, or the replay is missing/invalid.
+The test completed successfully.
 
-### Generated evidence
+<row align="center" gap={2}>
+  <badge color="success">GitHub Actions run #6: SUCCESS</badge>
+  <badge color="success">4/4 maps passed</badge>
+</row>
 
-The script writes the following files to the ignored local directory `phase1-artifacts/`:
+- Run: [GitHub Actions — Phase 1 Baseline](https://github.com/Rafi12234/decode-the-storm/actions/runs/52296664727)
+- Measured commit: `2d737587980ba8ff25f4e05b69e96b6159e9ba05`
+- Evidence artifact: `decode-the-storm-phase1-2d737587980ba8ff25f4e05b69e96b6159e9ba05` (90-day retention)
+- Permanent measured baseline: `benchmarks/phase1-baseline.json`
 
-| File | Purpose |
-|---|---|
-| `phase1-preflight.log` | Full official security, runtime, score and determinism output |
-| `phase1-baseline.json` | Structured per-map scores, components, operations, fleet and timing |
-| `phase1-baseline.md` | Human-readable measured score table and public aggregate |
-| `phase1-replay-run.log` | Output from the replay evidence run |
-| `cold-chain-surge-replay.json` | Replay to inspect in Viewer v2 |
+### Test results
 
-GitHub Actions uploads the entire directory as a 90-day artifact, including partial logs if the suite fails.
+| Scenario | Total | Delivery | SLA | Efficiency | Safety | Early | Delivered | Recon | Crashes | NFZ | Invalid | Decide CPU ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Valley Ops | 200.95 | 99.0 | 49.8 | 48.5 | 0.0 | +3.7 | 28/145 | 0/0 | 9 | 0 | 0 | 4.30 |
+| Gale Corridor | 176.90 | 89.2 | 43.4 | 40.5 | 0.0 | +3.8 | 26/155 | 1/1 | 8 | 0 | 0 | 4.31 |
+| Cold Chain Surge | 215.88 | 102.5 | 42.6 | 65.8 | 0.0 | +5.0 | 38/160 | 1/1 | 9 | 0 | 0 | 3.75 |
+| Frontier Relay | 100.22 | 52.1 | 22.3 | 25.2 | 0.0 | +0.6 | 15/145 | 1/1 | 10 | 0 | 0 | 3.65 |
 
-### Inspecting the replay
+<box border radius="lg" padding={3} gap={2}>
+  **Public aggregate — starter baseline**
+  <title size="2xl" tabularNums>151.51</title>
+  <text color="secondary" size="xs">70% average + 30% minimum</text>
+  <divider color="subtle"/>
+  <row justify="between">
+    <text color="secondary" size="sm">Average</text>
+    **173.4875**
+  </row>
+  <row justify="between">
+    <text color="secondary" size="sm">Minimum</text>
+    **100.22**
+  </row>
+</box>
 
-Download the Phase 1 artifact, open the repository's `viewer/index.html` in a browser, and drag `cold-chain-surge-replay.json` onto the viewer. Inspect the fleet behavior, score progression, deliveries, charging, recon, and any safety events. The Viewer v2 event timeline supports navigation to delivery, UNLOAD relay, RECON_SCAN, NFZ_VIOLATION, and crash events.
+### Runtime headroom
 
-## 4. Baseline metrics
+- Init CPU: 0.93–1.41 ms across maps.
+- Total decision CPU: 3.65–4.31 ms per scenario, versus the 30,000 ms limit.
+- Average tick wall time: 0.014–0.017 ms.
+- Maximum tick wall time: 0.053–0.549 ms, versus the 2,000 ms limit.
 
-The measured report captures these values for every public map:
+The starter uses very little of the available compute budget. Later versions can afford more deliberate route, energy, and assignment evaluation while remaining far below the limits.
 
-| Metric | Scoring / operational meaning |
-|---|---|
-| Total score | Overall scenario result |
-| Delivery value | Maximum 450 points; priority- and freshness-adjusted reward |
-| On-time SLA | Maximum 250 points; deadline performance |
-| Energy efficiency | Maximum 175 points; useful work relative to battery consumed |
-| Fleet safety | Maximum 125 points; affected by crashes, NFZ violations and invalid actions |
-| Early bonus | Up to +60 points for fast on-time Critical/Urgent deliveries |
-| Delivered / total orders | Delivery coverage |
-| Recon scanned / total | Discovery of hidden orders |
-| Crashes | Drones permanently lost |
-| NFZ violations | Active restricted-zone violations |
-| Invalid actions | Rejected controller actions |
-| Fleet mix and cost | SCOUT / RUNNER / HEAVY draft and budget usage |
-| Init CPU | Fleet selection + initialization CPU time |
-| Decide CPU total | Total decision CPU time over the scenario |
-| Average / max tick wall time | Per-tick runtime headroom |
+## 4. Replay inspection — Cold Chain Surge
 
-The generated JSON is the machine-readable source of truth for future regression comparisons. The Markdown report is the readable version. Only actual runner output is accepted as baseline data.
+The 240-frame Cold Chain replay was generated, its JSON validated, and its frame trajectories and event timeline inspected.
 
-## 5. Starter bot — source audit
+**Replay evidence:**
+- 240 frames and 50 events.
+- 38 deliveries: 26 on-time and 12 late.
+- 9 crash events; all 9 drafted drones were crashed by the end of the scenario.
+- 1 reconnaissance scan out of 1 zone.
+- 1 hub blackout and 1 hub restoration.
+- 0 NFZ violations and 0 invalid actions.
+- First crash: `D06_H` at tick 68. Last crash: tick 167.
 
-These are static code findings from the original bot.py, not measured runtime claims.
+**Important failure diagnosis:** `D06_H` was already returning toward a hub. Its observed battery fell from 7.2 to 4.8, then 2.4, then 0 while it was still outside the 25-unit docking radius. The drone then crashed. This is direct evidence that the starter's fixed 40% return threshold is not a safe return-energy calculation.
 
-| Area | Existing starter behavior | Opportunity for later phases |
+The replay trajectory inspection also shows direct routes repeatedly crossing the map and converging around hubs. The starter does not explicitly plan a safe delivery-plus-return route.
+
+This replay is the first visual/data reference for Phase 2's battery reserve and route-safety work.
+
+## 5. Starter bot — source audit and measured weaknesses
+
+These findings combine static source review with the actual baseline measurements.
+
+| Area | Existing starter behavior | Measured finding / later opportunity |
 |---|---|---|
-| Fleet drafting | Fixed RUNNER / SCOUT / HEAVY cycle with SCOUT fallback | Adapt fleet class mix and hub placement to map demand |
-| Task selection | Greedy priority and reward selection | Estimate trip value, deadline feasibility and freshness |
-| Loading | One order per load | Feasible multi-order batching |
-| Battery | Fixed 40% return threshold | Calculate delivery + return energy with safety reserve |
-| Routing | Direct target/hub movement | Wind-, storm-, surge- and NFZ-aware routes |
-| Perishables | No freshness-aware planning | Protect cold-chain value and deadline slack |
-| Recon | No recon-zone targeting | Reveal hidden orders before they expire |
-| Charging | Simple nearest-hub behavior | Consider blackout windows, power status and pad capacity |
-| Relays | No UNLOAD strategy | Transfer cargo when it improves reachability or delivery time |
-| Coordination | Basic per-drone greedy choices | Avoid duplicate claims, congestion and conflicting plans |
+| Fleet drafting | Fixed RUNNER / SCOUT / HEAVY cycle with SCOUT fallback | Fleet composition is not adapted to map demand or geometry |
+| Task selection | Greedy priority and reward selection | No deadline-feasibility or full-trip value calculation |
+| Loading | One order per load | No payload-aware multi-order batching |
+| Battery | Fixed 40% return threshold | 8–10 crashes per map; return threshold does not ensure hub reachability |
+| Routing | Direct target/hub movement | No explicit wind-, storm-, surge- or NFZ-aware waypoint planning |
+| Perishables | No freshness-aware planning | 12 of 38 Cold Chain deliveries were late; freshness needs to influence task value |
+| Recon | No explicit recon-zone targeting | 1/1 zones were scanned on three maps, apparently incidentally rather than by a deliberate policy |
+| Charging | Simple nearest-hub behavior | No blackout-aware hub choice or fleet pad coordination |
+| Relays | No UNLOAD strategy | Cannot deliberately exploit hub-to-hub transfers |
+| Coordination | Basic per-drone greedy choices | No multi-drone route, congestion or charging coordination |
 
-The original bot is deliberately not changed in Phase 1. It is the benchmark against which all improvements will be judged.
+### Main strategic conclusion
+
+**Safety is the first priority.** Every map received 0/125 fleet-safety points. The starter crashed 8–10 drones per map while recording zero NFZ violations and zero invalid actions. Therefore, the largest baseline failure is battery/crash management, not API correctness or restricted-zone behavior.
+
+The weakest map is Frontier Relay: 100.22 points, 15/145 deliveries and 10 crashes. It must receive special attention during later tuning, but the controller must still generalize to private maps.
 
 ## 6. API and sandbox contract
 
@@ -140,28 +166,28 @@ Public Final = 0.70 × average(public map scores)
 The Final Round weights private maps at 60%, public maps at 10%, and the explanatory video at 30%. Therefore:
 - Robustness across unseen maps is more valuable than overfitting a single public map.
 - The weakest scenario materially affects the aggregate.
-- Safety matters: crashes, NFZ violations and invalid actions reduce fleet safety.
-- Fast Critical/Urgent delivery, recon, freshness and energy efficiency all contribute to score.
+- Safety, early delivery, recon, freshness and energy efficiency all contribute to score.
 - The 3–5 minute video must use the team's own voice or clear captions; AI-generated voiceovers are prohibited.
 
 See `docs/RULES_AND_SCORING.md` for formulas, exact physics, map conditions and the full video rubric.
 
-## 8. Automated workflow
+## 8. Frozen baseline and future regression use
 
-The workflow is `.github/workflows/baseline-regression.yml`. It runs the same single Phase 1 command on pushes affecting the controller, runner, engine/scenario references, benchmark script or documentation, and can also be started manually from GitHub Actions.
+The permanent machine-readable baseline is `benchmarks/phase1-baseline.json`. Use it as the comparison reference for Phase 2 and later controller versions.
 
-It uploads the complete Phase 1 evidence directory for 90 days. The benchmark script and workflow are development tooling; neither changes the one-file controller submission requirement.
+The original starter bot is identified by Git blob SHA `9e96fda0a68e53c2136dd7a150bb7bf052b95383`. The Phase 1 benchmark script verifies this SHA and refuses to relabel a later controller as the starter baseline. Its GitHub Actions workflow is manual-only so ordinary Phase 2 bot changes do not rerun or overwrite the frozen Phase 1 baseline.
+
+The workflow is `.github/workflows/baseline-regression.yml`. The run artifact contains the full preflight log, structured report, Markdown report, replay run log and replay JSON.
 
 ## 9. Phase 1 completion gate
 
-- [x] Original starter controller audited and preserved.
+- [x] Original starter controller audited and preserved unchanged.
 - [x] API, action formats, sandbox and runtime constraints reviewed.
 - [x] Scoring model, aggregation and final-round weights reviewed.
-- [x] Viewer v2 replay and event-inspection workflow documented.
+- [x] Viewer v2 replay generated and inspected.
 - [x] One-command benchmark, metrics parser, JSON/Markdown reporting and evidence capture implemented.
-- [x] GitHub Actions workflow configured to run the consolidated suite.
-- [ ] Consolidated four-map runtime suite passes.
-- [ ] Measured baseline artifact is generated and retained.
-- [ ] Cold Chain replay is visually inspected.
+- [x] Four public maps passed security, sandbox, fleet, timing and determinism checks.
+- [x] Measured baseline committed to `benchmarks/phase1-baseline.json`.
+- [x] GitHub Actions artifact uploaded and retained.
 
-**Phase 2 begins only after the final three runtime/evidence gates are satisfied.**
+**Phase 1 is complete. Phase 2 can now begin using this measured baseline.**
