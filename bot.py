@@ -1372,7 +1372,26 @@ class SkyFleetController:
             state, tick, self.delivery_radius,
         )
         direct_delivery_tick = tick + int(direct_route["eta"]) + 1 if direct_route is not None else None
-        direct_feasible = direct_delivery_tick is not None and direct_delivery_tick <= expire_tick
+        direct_feasible = False
+        if direct_delivery_tick is not None and direct_delivery_tick <= expire_tick:
+            for direct_hub in state.get("hubs", []):
+                direct_return = self._route_plan(
+                    (float(order["x"]), float(order["y"])),
+                    (float(direct_hub["x"]), float(direct_hub["y"])),
+                    str(sender["drone_class"]), 0.0,
+                    state, direct_delivery_tick + 1, self.dock_radius,
+                )
+                if direct_return is None:
+                    continue
+                direct_arrival = direct_delivery_tick + 1 + int(direct_return["eta"])
+                if (
+                    direct_arrival < self.max_ticks
+                    and self._hub_power_available_at(direct_hub, direct_arrival, state)
+                    and float(sender["battery"]) + 1e-6
+                    >= float(direct_route["energy"]) + float(direct_return["energy"]) + sender_reserve
+                ):
+                    direct_feasible = True
+                    break
         load_origin = int(order["first_loaded_tick"]) if order.get("first_loaded_tick") is not None else tick
         relay_value = self._projected_order_value(order, delivery_tick, load_origin)
         saved_ticks = 1000
@@ -1900,7 +1919,9 @@ class SkyFleetController:
             zone_id = self.recon_assignments.get(drone_id)
             zone = self.recon_zone_defs.get(zone_id) if zone_id is not None else None
             if zone is not None:
-                sensor = float(drone.get("sensor_radius", 0.0))
+                sensor = float(
+                    drone.get("sensor_radius", self.specs.get(str(drone.get("drone_class")), {}).get("sensor_radius", 0.0))
+                )
                 target_distance = distance(
                     float(drone["x"]), float(drone["y"]),
                     float(zone["x"]), float(zone["y"]),
