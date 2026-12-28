@@ -39,7 +39,18 @@ def run_focused_tests():
     sys.path.insert(0, str(TEST_DIR))
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    for module_name in ("test_phase2", "test_phase3", "test_phase4", "test_phase5"):
+    for module_name in (
+        "test_phase2",
+        "test_phase3",
+        "test_phase3_audit",
+        "test_phase3_benchmark",
+        "test_phase3_dense",
+        "test_phase3_simulation",
+        "test_phase3_supplemental",
+        "test_phase3_wind",
+        "test_phase4",
+        "test_phase5",
+    ):
         loaded = loader.loadTestsFromName(module_name)
         for test in flatten(loaded):
             if EXCLUDED_DUPLICATE not in test.id():

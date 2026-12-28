@@ -49,7 +49,7 @@ Phase 4 adds explicit reconnaissance, transit-aware perishables/deadlines, safe 
 
 Run the single command: py scripts/phase4_benchmark.py
 
-This command runs the focused Phase 2/3/4 tests (excluding the duplicate full-map loop already covered by the benchmark), then one consolidated four-public-map Phase 3 regression benchmark with Phase 2 score guard and a weakest-map 240-frame replay. It additionally requires at least one recon scan on each public map that has a recon zone.
+Following the supplemental Phase 3 audit integration, this command runs the full Phase 1–4 suite (including the all-tick simulation, dense fixture, wind variants and benchmark evidence tests), then one consolidated four-public-map Phase 3 regression benchmark with Phase 2 score guard and a weakest-map 240-frame replay. It additionally requires at least one recon scan on each public map that has a recon zone.
 
 The Phase 4 acceptance is not considered complete until the consolidated command passes.
 
@@ -73,4 +73,6 @@ The Phase 4 acceptance is not considered complete until the consolidated command
 
 GitHub Actions evidence: https://github.com/Rafi12234/decode-the-storm/actions/runs/52320866281
 
-The single consolidated acceptance command was used. The duplicate full-map unit test was intentionally excluded because the four-map benchmark already exercises all public scenarios end-to-end.
+The original acceptance run excluded the duplicate full-map unit test. The integrated acceptance command now runs the full discovered regression suite, including the batch-aware public-map test.
+
+The supplemental audit integration passed 169 tests and the four-map benchmark locally, with aggregate 537.07975. See the [Phase 3 supplemental audit follow-up](PHASE3_IMPLEMENTATION.md#supplemental-audit-and-phase-4-integration).

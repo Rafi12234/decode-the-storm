@@ -123,7 +123,7 @@ python -m unittest discover -s tests -v
 python scripts/phase3_benchmark.py
 ```
 
-Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch, multi-order batching and relay transfers remain Phase 4 work.
+Phase 3 supplemental audit fixes and the integrated Phase 4 controller are described in [the audit follow-up](PHASE3_IMPLEMENTATION.md#supplemental-audit-and-phase-4-integration).
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 
@@ -142,12 +142,12 @@ Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch,
 - [x] Same-tick relay UNLOAD/LOAD is emitted only when the unloading drone appears first in engine fleet order; otherwise the receiver loads on the next tick.
 - [x] Existing single, batch, recon and relay assignments are revalidated against live orders, deadlines, weather, power and battery each tick.
 - [x] Added focused regression coverage for recon windows/sensor radius, batching/payload, freshness continuity, relay benefit and fleet execution order.
-- [x] Added one consolidated Phase 4 acceptance command. It runs focused Phase 2/3/4 tests and one four-map benchmark; it does not repeat the expensive Phase 1 baseline, Phase 2 benchmark harness or duplicate all-tick test.
+- [x] Added one consolidated Phase 4 acceptance command. It runs the full Phase 1–4 regression suite, including the wind and dense-map tests, and one official four-map benchmark.
 
 **Single consolidated command:** py scripts/phase4_benchmark.py
 
 **Acceptance gates**
-- Focused Phase 2/3/4 regression tests pass.
+- Full Phase 1–4 regression suite passes.
 - All four public maps pass sandbox, deterministic-run, timing, crash, NFZ, invalid-action and Phase 2 score-regression checks.
 - Recon coverage is non-zero on every public map that contains a recon zone.
 - The weakest-map replay contains exactly 240 ordered frames.
@@ -155,7 +155,9 @@ Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch,
 
 **Design record:** [Phase 4 implementation details](PHASE4_IMPLEMENTATION.md)
 
-**Final acceptance result (commit 8616ec83):** 50 focused tests passed; all four public maps passed security, sandbox, timing, determinism, safety and Phase 2 score-regression gates; recon scanned 1/1 zones on each map that has recon; the 240-frame weakest-map replay validated. Aggregate: 534.744 (+31.6085 versus Phase 2). Phase 5 is unblocked.
+**Integrated audit acceptance:** 169 tests passed; the four-map benchmark and recon/replay gates passed. Aggregate 537.07975. See [current evidence](../benchmarks/phase3-results.json).
+
+**Original acceptance result (commit 8616ec83):** 50 focused tests passed; all four public maps passed security, sandbox, timing, determinism, safety and Phase 2 score-regression gates; recon scanned 1/1 zones on each map that has recon; the 240-frame weakest-map replay validated. Aggregate: 534.744 (+31.6085 versus Phase 2). Phase 5 is unblocked.
 
 ## Phase 5 — Regression, tuning and submission readiness (3:40–5:00 | 80 min)
 

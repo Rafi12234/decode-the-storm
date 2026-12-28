@@ -2,6 +2,16 @@ name: Decode the Storm - Final Phase 1-5 Acceptance
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "bot.py"
+      - "tests/**"
+      - "scripts/phase*_benchmark.py"
+      - "benchmarks/*.json"
+      - "docs/**"
+      - ".github/workflows/phase5-final-acceptance.yml"
 
 permissions:
   contents: read
