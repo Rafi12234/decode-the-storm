@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -15,6 +16,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT_DIR = ROOT / "phase2-artifacts"
 BASELINE_PATH = ROOT / "benchmarks" / "phase1-baseline.json"
+REPLAY_TICKS = 240
 EXPECTED = (
     "pub_01_valley_ops",
     "pub_02_gale_corridor",
@@ -88,11 +90,12 @@ def parse_results(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
             and int(ops.group("invalid")) == 0
         )
         metrics_ok = score is not None and ops is not None and fleet is not None
+        passed = metrics_ok and timing_ok and deterministic and safety_ok and not failures
 
         rows.append(
             {
                 "scenario_id": scenario_id,
-                "status": "passed" if metrics_ok and timing_ok and deterministic and safety_ok else "failed",
+                "status": "passed" if passed else "failed",
                 "score": {
                     "total": float(score.group("total")),
                     "delivery_value": float(score.group("value")),
@@ -136,6 +139,26 @@ def parse_results(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
     return rows, global_checks
 
 
+def validate_replay(data: Any, scenario_id: str, score: float) -> None:
+    """Verify the export belongs to the weakest map and contains its full run."""
+    if not isinstance(data, dict) or data.get("scenario_id") != scenario_id:
+        raise ValueError(f"Expected a replay for {scenario_id}.")
+    frames = data.get("frames")
+    if (
+        data.get("max_ticks") != REPLAY_TICKS
+        or not isinstance(frames, list)
+        or len(frames) != REPLAY_TICKS
+    ):
+        raise ValueError(f"Expected a complete {REPLAY_TICKS}-tick replay.")
+    for tick, frame in enumerate(frames):
+        actual = frame.get("tick") if isinstance(frame, dict) else None
+        if type(actual) is not int or actual != tick:
+            raise ValueError(f"Invalid or out-of-order replay frame at tick {tick}.")
+    final = data.get("final_score")
+    if not isinstance(final, dict) or final.get("total_score") != score:
+        raise ValueError(f"Replay score does not match the measured score of {score}.")
+
+
 def main() -> int:
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     output, exit_code = run_command(
@@ -147,13 +170,22 @@ def main() -> int:
     if not BASELINE_PATH.is_file():
         raise RuntimeError(f"Frozen Phase 1 baseline not found: {BASELINE_PATH}")
     baseline_data = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+    baseline_rows = baseline_data.get("scenario_results", [])
     baseline_scores = {
-        row["scenario_id"]: float(row["score"])
-        for row in baseline_data["scenario_results"]
+        item["scenario_id"]: float(item["score"])
+        for item in baseline_rows
+        if isinstance(item, dict) and item.get("scenario_id") in EXPECTED
+        and type(item.get("score")) in (int, float) and math.isfinite(item["score"])
     }
+    global_checks["baseline_complete"] = (
+        len(baseline_rows) == len(EXPECTED) and set(baseline_scores) == set(EXPECTED)
+    )
 
     for row in rows:
         base = baseline_scores.get(row["scenario_id"])
+        if base is None:
+            row["failures"].append("Missing or invalid Phase 1 score.")
+            row["status"] = "failed"
         current = row["score"]["total"] if row["score"] else None
         row["phase1_baseline_score"] = base
         row["score_delta_vs_phase1"] = round(current - base, 2) if current is not None and base is not None else None
@@ -163,7 +195,10 @@ def main() -> int:
     average = sum(scores) / len(scores) if scores else None
     minimum = min(scores) if scores else None
     aggregate = 0.70 * average + 0.30 * minimum if complete else None
-    baseline_aggregate = float(baseline_data["public_aggregate"]["final_score"])
+    baseline_aggregate = (
+        float(baseline_data["public_aggregate"]["final_score"])
+        if global_checks["baseline_complete"] else None
+    )
     replay_scenario = min(
         (row for row in rows if row["score"] is not None),
         key=lambda row: row["score"]["total"],
@@ -174,6 +209,8 @@ def main() -> int:
     if replay_scenario is not None:
         replay_status["scenario_id"] = replay_scenario["scenario_id"]
         replay_path = ARTIFACT_DIR / "weakest-map-replay.json"
+        # A previous export cannot count as evidence for this run.
+        replay_path.unlink(missing_ok=True)
         _, replay_code = run_command(
             [
                 sys.executable,
@@ -191,9 +228,11 @@ def main() -> int:
         if replay_code == 0 and replay_path.is_file() and replay_path.stat().st_size > 0:
             try:
                 replay_json = json.loads(replay_path.read_text(encoding="utf-8"))
-                replay_status["valid"] = isinstance(replay_json, dict) and bool(replay_json)
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                validate_replay(replay_json, replay_scenario["scenario_id"], replay_scenario["score"]["total"])
+                replay_status["valid"] = True
+            except (OSError, ValueError) as exc:
                 replay_status["error"] = str(exc)
+                print(f"[FAIL] Invalid weakest-map replay: {exc}")
 
     passed = (
         exit_code == 0
@@ -219,7 +258,10 @@ def main() -> int:
             "average_score": round(average, 4) if average is not None else None,
             "minimum_score": round(minimum, 4) if minimum is not None else None,
             "final_score": round(aggregate, 4) if aggregate is not None else None,
-            "delta_vs_phase1": round(aggregate - baseline_aggregate, 4) if aggregate is not None else None,
+            "delta_vs_phase1": (
+                round(aggregate - baseline_aggregate, 4)
+                if aggregate is not None and baseline_aggregate is not None else None
+            ),
         },
         "scenario_results": rows,
         "weakest_map_replay": replay_status,
@@ -228,6 +270,8 @@ def main() -> int:
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
 
+    baseline_label = f"{baseline_aggregate:.2f}" if baseline_aggregate is not None else "unavailable"
+    delta = report["phase2_public_aggregate"]["delta_vs_phase1"]
     lines = [
         "# Phase 2 — Consolidated Regression Report",
         "",
@@ -251,17 +295,18 @@ def main() -> int:
     lines.extend(
         [
             "",
-            f"- Phase 1 aggregate: **{baseline_aggregate:.2f}**",
+            f"- Phase 1 aggregate: **{baseline_label}**",
             f"- Phase 2 average: **{average:.2f}**" if average is not None else "- Phase 2 average: —",
             f"- Phase 2 minimum: **{minimum:.2f}**" if minimum is not None else "- Phase 2 minimum: —",
             f"- Phase 2 aggregate: **{aggregate:.2f}**" if aggregate is not None else "- Phase 2 aggregate: —",
-            f"- Aggregate change: **{aggregate - baseline_aggregate:+.2f}**" if aggregate is not None else "- Aggregate change: —",
+            f"- Aggregate change: **{delta:+.2f}**" if delta is not None else "- Aggregate change: —",
             "",
             "## Validation",
             "",
             f"- AST security: {'PASS' if global_checks['ast_security'] else 'FAIL'}",
             f"- Sandbox load: {'PASS' if global_checks['sandbox_load'] else 'FAIL'}",
             f"- Four public maps: {'PASS' if global_checks['four_public_maps'] else 'FAIL'}",
+            f"- Phase 1 comparison: {'PASS' if global_checks['baseline_complete'] else 'FAIL'}",
             f"- Weakest-map replay: {'VALID' if replay_status['valid'] else 'MISSING/INVALID'}",
             "",
             "A score increase is reported rather than used as a brittle pass/fail condition; all maps, security, runtime, determinism and replay checks must pass.",
@@ -272,7 +317,7 @@ def main() -> int:
 
     print("\nPHASE 2 SUMMARY")
     print(f"Status: {report['status'].upper()}")
-    print(f"Phase 1 aggregate: {baseline_aggregate:.2f}")
+    print(f"Phase 1 aggregate: {baseline_label}")
     print(f"Phase 2 aggregate: {aggregate}")
     print(f"Evidence: {ARTIFACT_DIR}")
     if not passed:
