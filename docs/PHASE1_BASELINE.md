@@ -1,7 +1,5 @@
 # Phase 1 — Baseline, API and Competition Constraints
 
-<badge>Not used in repository docs</badge>
-
 **Status: COMPLETE.** The implementation, consolidated four-map test, baseline artifact, and replay inspection are complete.  
 **Baseline controller:** Original starter bot.py — preserved unchanged (Git blob SHA: `9e96fda0a68e53c2136dd7a150bb7bf052b95383`).  
 **Engine:** Decode the Storm 2.1.0.
