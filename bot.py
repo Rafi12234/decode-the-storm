@@ -300,6 +300,11 @@ class SkyFleetController:
         if weight > float(drone["max_payload"]) + 1e-6:
             return None
 
+        # LOAD leaves a docked drone in place. Re-plan from its actual
+        # pickup position before committing to the loaded leg.
+        if self._at_hub(drone, source):
+            sx, sy = dx, dy
+
         pickup_eta = self._leg_eta(
             dclass, dx, dy, sx, sy, self.dock_radius, wind, storms, no_fly_zones
         )
@@ -450,8 +455,10 @@ class SkyFleetController:
             "energy_required": estimated_energy,
         }
 
-    def _choose_return_hub(self, drone: dict, state: dict) -> dict | None:
-        """Choose a reachable hub, preferring powered hubs and spare pad capacity."""
+    def _choose_return_hub(
+        self, drone: dict, state: dict, *, seeking_power: bool = False
+    ) -> dict | None:
+        """Only airborne drones need a fallback if no safe hub is reachable."""
         hubs = state.get("hubs", [])
         if not hubs:
             return None
@@ -469,6 +476,8 @@ class SkyFleetController:
         best_fallback_score = float("inf")
 
         for hub in hubs:
+            if seeking_power and hub.get("power_status") == "OUTAGE":
+                continue
             hx = float(hub["x"])
             hy = float(hub["y"])
             eta = self._leg_eta(
@@ -513,7 +522,7 @@ class SkyFleetController:
                 1.0, float(hub.get("charge_pads", 1))
             )
             score = energy + eta * 0.08 + power_penalty + pad_load * 3.0
-            if score < best_fallback_score:
+            if not seeking_power and score < best_fallback_score:
                 best_fallback_score = score
                 best_fallback = hub
             if not blocked and battery + 1e-6 >= energy + reserve and score < best_feasible_score:
@@ -681,7 +690,7 @@ class SkyFleetController:
                             }
                         )
                     else:
-                        alternate = self._choose_return_hub(drone, state)
+                        alternate = self._choose_return_hub(drone, state, seeking_power=True)
                         if alternate is not None and alternate["id"] != docked["id"]:
                             actions.append(
                                 {
