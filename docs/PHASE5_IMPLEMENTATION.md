@@ -21,7 +21,7 @@ This replaces the earlier approximate late and early multipliers. It makes the a
 
 ### 2. Configuration-aware fleet and hub placement
 
-- Scout count scales with visible initial recon-zone count: one baseline Scout plus one per additional zone, capped at three and still subject to the actual budget and fleet-size validator.
+- Scout count scales with the maximum number of overlapping recon windows: one baseline Scout plus one per additional concurrent zone, capped at three and still subject to the actual budget and fleet-size validator.
 - Initial storm exposure and scheduled early hub blackouts contribute a reliability penalty to home-hub placement.
 - Recon-capable Scouts still prefer hubs close to scan zones, but avoid hubs with materially worse early environmental risk.
 - Hub pad capacity, geometric centrality and fleet congestion remain part of placement.

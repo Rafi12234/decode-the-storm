@@ -71,17 +71,30 @@ class SkyFleetController:
         biome = str(config.get("biome", "valley"))
         recon_zones = list(config.get("initial_recon_zones", []))
         recon_count = len(recon_zones)
+        recon_events = []
+        for zone in recon_zones:
+            start_tick = int(zone.get("active_tick", 0))
+            end_tick = int(zone.get("expire_tick", self.max_ticks))
+            if end_tick >= start_tick:
+                recon_events.append((start_tick, 1))
+                recon_events.append((end_tick + 1, -1))
+        active_recon_zones = 0
+        max_concurrent_recon_zones = 0
+        for _, delta in sorted(recon_events, key=lambda event: (event[0], event[1])):
+            active_recon_zones += delta
+            max_concurrent_recon_zones = max(max_concurrent_recon_zones, active_recon_zones)
+
         initial_storms = list(config.get("initial_storms", []))
         initial_blackouts = list(config.get("initial_hub_blackouts", []))
         mountain_or_island = biome in ("mountain_frontier", "archipelago")
         high_payload_biome = biome in ("coastal_gale", "mountain_frontier", "archipelago")
 
-        # One Scout is the minimum recon-capable role; add a Scout for each
-        # additional concurrent zone, up to three, while preserving budget checks.
-        scout_count = min(3, 1 + min(2, recon_count))
+        # One Scout is the baseline; add one for each concurrently active
+        # recon zone, up to three, while preserving budget and fleet-size checks.
+        scout_count = min(3, 1 + min(2, max_concurrent_recon_zones))
         runner_count = 3
         heavy_count = 3 if high_payload_biome else 2
-        scout_cap = 3 if recon_count else 1
+        scout_cap = min(3, 1 + min(2, max_concurrent_recon_zones)) if recon_count else 1
         runner_cap = 5
         heavy_cap = 4 if mountain_or_island else 3
 
@@ -2073,12 +2086,12 @@ class SkyFleetController:
 
             def charge_priority(item: dict) -> tuple[float, float, str]:
                 battery_ratio = float(item["battery"]) / max(1.0, float(item["max_battery"]))
-                compatible_value = sum(
+                compatible_value = sum(sorted(
                     float(order.get("base_reward", 0.0))
                     * PRIORITY_WEIGHT.get(str(order.get("priority", "STANDARD")), 1.0)
                     for order in hub_orders
                     if float(order.get("weight", 0.0)) <= float(item.get("max_payload", 0.0)) + 1e-6
-                )
+                ))
                 demand_bonus = min(0.06, compatible_value / 1000.0 * 0.06)
                 return battery_ratio - demand_bonus, battery_ratio, str(item["id"])
 
