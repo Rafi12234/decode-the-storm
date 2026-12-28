@@ -13,23 +13,29 @@
 
 ## Phase 1 — Baseline, API and constraints (0:00–0:35 | 35 min)
 
-**Tasks**
-1. Run the untouched starter bot on all four public maps and save the baseline scores.
-2. Run the pre-submission checks to understand current security, timing and determinism results.
-3. Review the API fields, action formats, scoring components and Viewer events.
-4. Record per-map: total score, delivery value, on-time SLA, efficiency, safety, deliveries, crashes, NFZ violations, invalid actions, recon scans and runtime.
+<badge color="success">COMPLETE</badge>
 
-**Commands**
+**Measured result:** Public aggregate **151.51** (average 173.49, minimum 100.22). The original starter bot remains unchanged.
+
+**Completed tasks**
+- [x] Ran the untouched starter on all four public maps and preserved the measured scores.
+- [x] Passed AST security, sandbox loading, fleet validation, timing and deterministic repeated-run checks on all four maps.
+- [x] Reviewed API fields, all six action formats, scoring components, sandbox restrictions and Viewer v2 event inspection.
+- [x] Recorded per-map scores, delivery/SLA/efficiency/safety, deliveries, crashes, NFZ violations, invalid actions, recon scans, fleet mix and runtime.
+- [x] Generated and inspected the 240-frame Cold Chain replay.
+- [x] Committed the permanent measured baseline to `benchmarks/phase1-baseline.json`.
+
+**Single consolidated command**
 ```bash
-py run.py --all
-py run.py --check --all
-py run.py --scenario pub_03_cold_chain_surge --view
+py scripts/phase1_benchmark.py
 ```
 
-**Deliverable / checkpoint**
-- Baseline score table and at least one replay inspected.
-- A clear list of the starter bot's biggest weaknesses.
-- No engine or scenario files changed.
+**Evidence**
+- [Phase 1 measured report](PHASE1_BASELINE.md)
+- [Permanent baseline JSON](../benchmarks/phase1-baseline.json)
+- [Successful GitHub Actions run #6](https://github.com/Rafi12234/decode-the-storm/actions/runs/52296664727)
+
+No engine or scenario files were changed. Phase 1 is frozen; its benchmark script verifies the original starter bot hash so a later controller cannot accidentally overwrite the baseline.
 
 ## Phase 2 — Adaptive fleet and core task assignment (0:35–1:35 | 60 min)
 
