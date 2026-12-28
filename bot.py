@@ -590,7 +590,19 @@ class SkyFleetController:
             if direct_info["blocked"]:
                 self.route_cache[cache_key] = None
                 return None
-            path = [start, goal]
+            # The direct segment was already evaluated above. Reuse its
+            # estimate instead of running the same wind/NFZ/storm checks twice.
+            total_eta = int(direct_info["eta"])
+            if total_eta > 0:
+                total_eta += max(1, int(math.ceil(total_eta * 0.08)))
+            result = {
+                "path": [start, goal],
+                "eta": total_eta,
+                "energy": float(direct_info["energy"]) * 1.18 + max(0.5, total_eta * 0.025),
+                "distance": float(direct_info["distance"]),
+            }
+            self.route_cache[cache_key] = result
+            return result
         else:
             nodes: list[tuple[float, float]] = [start, goal]
             for hazard in hazards:
@@ -614,64 +626,112 @@ class SkyFleetController:
             best_cost = [float("inf")] * count
             elapsed = [0] * count
             parent = [-1] * count
+            parent_info: list[dict | None] = [None] * count
             best_cost[0] = 0.0
-            frontier = [(0.0, 0)]
+
+            # A* uses straight-line distance as an admissible heuristic:
+            # every graph edge costs at least its Euclidean length. Seed the
+            # goal with the already-checked direct edge when it is feasible,
+            # giving the search an immediate upper bound for safe pruning.
+            goal_heuristic = lambda point: distance(
+                point[0], point[1], goal[0], goal[1]
+            )
+            frontier = [(goal_heuristic(start), 0.0, 0)]
+            if not direct_info["blocked"]:
+                direct_cost = (
+                    float(direct_info["distance"])
+                    + float(direct_info["storm_penalty"])
+                    + int(direct_info["eta"]) * 0.12
+                )
+                best_cost[1] = direct_cost
+                elapsed[1] = int(direct_info["eta"])
+                parent[1] = 0
+                parent_info[1] = direct_info
+                heapq.heappush(frontier, (direct_cost, direct_cost, 1))
+
             while frontier:
-                cost_so_far, node_index = heapq.heappop(frontier)
+                _, cost_so_far, node_index = heapq.heappop(frontier)
                 if cost_so_far > best_cost[node_index] + 1e-9:
                     continue
                 if node_index == 1:
                     break
+
                 node = nodes[node_index]
+                remaining_lower_bound = goal_heuristic(node)
+                if cost_so_far + remaining_lower_bound >= best_cost[1] - 1e-9:
+                    continue
+
                 for next_index in range(count):
                     if next_index == node_index:
                         continue
                     next_node = nodes[next_index]
-                    stop = stop_radius if next_index == 1 else 0.0
-                    info = self._segment_info(
-                        node, next_node, dclass, payload_weight, state,
-                        depart_tick + elapsed[node_index], stop,
+                    # Any route through next_node must cover at least these
+                    # two straight-line distances. Skip expensive hazard,
+                    # storm and wind evaluation if it cannot beat the best
+                    # known complete route.
+                    lower_bound = (
+                        cost_so_far
+                        + distance(node[0], node[1], next_node[0], next_node[1])
+                        + goal_heuristic(next_node)
                     )
+                    if lower_bound >= best_cost[1] - 1e-9:
+                        continue
+
+                    stop = stop_radius if next_index == 1 else 0.0
+                    if node_index == 0 and next_index == 1:
+                        info = direct_info
+                    else:
+                        info = self._segment_info(
+                            node, next_node, dclass, payload_weight, state,
+                            depart_tick + elapsed[node_index], stop,
+                        )
                     if info["blocked"]:
                         continue
-                    edge_cost = info["distance"] + info["storm_penalty"] + info["eta"] * 0.12
+
+                    edge_cost = (
+                        float(info["distance"])
+                        + float(info["storm_penalty"])
+                        + int(info["eta"]) * 0.12
+                    )
                     new_cost = cost_so_far + edge_cost
                     if new_cost + 1e-9 < best_cost[next_index]:
                         best_cost[next_index] = new_cost
-                        elapsed[next_index] = elapsed[node_index] + info["eta"]
+                        elapsed[next_index] = elapsed[node_index] + int(info["eta"])
                         parent[next_index] = node_index
-                        heapq.heappush(frontier, (new_cost, next_index))
+                        parent_info[next_index] = info
+                        heapq.heappush(
+                            frontier,
+                            (new_cost + goal_heuristic(next_node), new_cost, next_index),
+                        )
 
             if not math.isfinite(best_cost[1]):
                 self.route_cache[cache_key] = None
                 return None
             route_indices = []
+            route_infos = []
             cursor = 1
             while cursor >= 0:
                 route_indices.append(cursor)
                 if cursor == 0:
                     break
+                info = parent_info[cursor]
+                if info is None:
+                    self.route_cache[cache_key] = None
+                    return None
+                route_infos.append(info)
                 cursor = parent[cursor]
             if not route_indices or route_indices[-1] != 0:
                 self.route_cache[cache_key] = None
                 return None
             path = [nodes[index] for index in reversed(route_indices)]
 
-        total_eta = 0
-        total_energy = 0.0
-        total_distance = 0.0
-        for index in range(len(path) - 1):
-            stop = stop_radius if index == len(path) - 2 else 0.0
-            info = self._segment_info(
-                path[index], path[index + 1], dclass, payload_weight,
-                state, depart_tick + total_eta, stop,
-            )
-            if info["blocked"]:
-                self.route_cache[cache_key] = None
-                return None
-            total_eta += int(info["eta"])
-            total_energy += float(info["energy"])
-            total_distance += float(info["distance"])
+        # Each selected edge was evaluated when it entered the best path.
+        # Reuse those exact values; a second pass would repeat all weather and
+        # hazard checks and could drift from the departure ticks used by A*.
+        if hazards:
+            total_eta = sum(int(info["eta"]) for info in route_infos)
+            total_energy = sum(float(info["energy"]) for info in route_infos)
+            total_distance = sum(float(info["distance"]) for info in route_infos)
 
         if total_eta > 0:
             total_eta += max(1, int(math.ceil(total_eta * 0.08)))
