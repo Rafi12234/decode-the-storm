@@ -82,29 +82,38 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 
 ## Phase 3 — Safe routing, battery and charging (1:35–2:35 | 60 min)
 
-**Status: IMPLEMENTED — REVALIDATING WITH PHASE 2 FIXES**
+**Status: COMPLETE — INTEGRATED REGRESSION PASSED**
 
 **Implementation branch:** `phase3/safe-routing-energy`
 
 **Implementation**
-- [x] Deterministic waypoint visibility graph for direct paths blocked by active/warned NFZs.
-- [x] Conservative storm envelopes and detour costs for storm-intersecting routes.
-- [x] ETA estimates using current wind, exposed wind forecast, storm slowdown and NFZ escape slowdown.
-- [x] Route-based energy estimates including drift allowance, payload drain, storm multiplier and reserve.
-- [x] Mission admission checks pickup + loaded delivery + return-to-hub energy before assignment.
-- [x] Return-hub selection considers arrival-time power, blackout forecast and charging-pad pressure.
-- [x] Coordinated CHARGE requests do not exceed the available pad count.
-- [x] 16 focused Phase 3 routing/integration tests are included.
-- [ ] Re-run the combined Phase 2/Phase 3 test suite and four-map benchmark after integrating PR #2.
+- [x] Deterministic waypoint visibility graph for active/warned NFZs.
+- [x] Conservative storm envelopes and storm-aware detours.
+- [x] Wind-forecast-aware ETA and energy estimates, including drift, payload, storm drain and reserve.
+- [x] Mission admission requires feasible pickup, loaded delivery, return-to-hub and battery reserve.
+- [x] Return-hub selection accounts for arrival-time power, blackouts and charging-pad pressure.
+- [x] Charging requests are coordinated against available hub pads.
+- [x] Integrated teammate PR #2 fixes: actual post-LOAD position and reserve-safe outage recovery.
+- [x] 16 focused Phase 3 routing/integration tests passed.
+- [x] 64 combined Phase 1, Phase 2 and Phase 3 unit tests passed.
+- [x] Four-map benchmark, determinism/timing checks and 240-frame weakest-map replay passed.
 
-**Validation evidence**
-- GitHub Actions: [Phase 3 Regression — run 10](https://github.com/Rafi12234/decode-the-storm/actions/runs/52305558590)
-- Phase 2 aggregate: **503.1355**
-- Phase 3 aggregate: **523.9497** (+20.8143)
-- Per-map score deltas: Valley +50.62, Gale +12.52, Cold Chain +3.63, Frontier Relay +19.22.
+**Integrated validation evidence**
+- GitHub Actions push run: [Phase 3 integrated regression](https://github.com/Rafi12234/decode-the-storm/actions/runs/52308031801)
+- GitHub Actions PR run: [Phase 3 integrated regression](https://github.com/Rafi12234/decode-the-storm/actions/runs/52308024055)
+- Frozen Phase 2 aggregate: **503.1355**
+- Integrated Phase 3 aggregate: **523.8365** (**+20.7010**)
+
+| Public map | Phase 2 | Phase 3 | Change |
+|---|---:|---:|---:|
+| Valley Ops | 510.34 | 561.06 | +50.72 |
+| Gale Corridor | 537.11 | 532.30 | -4.81 |
+| Cold Chain Surge | 558.41 | 569.91 | +11.50 |
+| Frontier Relay | 467.60 | 490.03 | +22.43 |
+
 - All four maps: **0 crashes, 0 NFZ violations, 0 invalid actions**.
-- AST security, sandbox loading, deterministic repeated runs, timing and full replay validation: PASS.
-- Highest per-scenario decision CPU: **16.34 seconds**, below the 30-second runner limit.
+- AST security, sandbox loading, repeated-run determinism, timing and replay validation: **PASS**.
+- Highest per-scenario decision CPU: **15.02 seconds**, below the 30-second runner limit.
 
 **Design record:** [Phase 3 implementation details](PHASE3_IMPLEMENTATION.md)
 
@@ -114,7 +123,7 @@ python -m unittest discover -s tests -v
 python scripts/phase3_benchmark.py
 ```
 
-Phase 3 is complete. Phase 4 can now begin; reconnaissance dispatch, multi-order batching and relay transfers remain deliberately deferred to that phase.
+Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch, multi-order batching and relay transfers remain Phase 4 work.
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 

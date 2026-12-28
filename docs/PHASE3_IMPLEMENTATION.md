@@ -1,6 +1,6 @@
 # Phase 3 — Safe Routing, Battery and Charging
 
-**Status: IMPLEMENTED; INTEGRATED REGRESSION RUNNING (2026-12-28).** Phase 3 includes the Phase 2 docked-position and blackout-recovery fixes from teammate PR #2. This phase extends the controller without changing the engine, scenarios, public scoring rules or single-file submission contract.
+**Status: IMPLEMENTED AND VALIDATED (2026-12-28).** Phase 3 includes the Phase 2 docked-position and blackout-recovery fixes from teammate PR #2. The integrated Phase 1/2/3 test suite and four-map Phase 3 benchmark both pass. The engine, scenarios, public scoring rules and single-file submission contract remain unchanged.
 
 ## Scope
 
@@ -73,23 +73,25 @@ The acceptance gates are zero crashes, zero NFZ violations, zero invalid actions
 
 GitHub Actions Phase 3 Regression run 10 passed all stages:
 
-- 16 focused Phase 3 tests are included; the combined Phase 2/Phase 3 regression is being rerun after integration.
+- **64 combined Phase 1, Phase 2 and Phase 3 unit tests passed**, including all 16 focused Phase 3 tests.
 - AST security and sandbox loading passed.
 - All four public maps passed repeated-run determinism and timing checks.
 - Zero crashes, zero NFZ violations and zero invalid actions on every map.
 - The weakest-map replay contains all 240 frames and passed structural validation.
-- Maximum scenario decision CPU was 16.34 seconds, below the runner's 30-second limit.
+- Maximum scenario decision CPU was 15.02 seconds, below the runner's 30-second limit.
 
-| Public map | Phase 2 score | Phase 3 score | Change |
+| Public map | Phase 2 score | Integrated Phase 3 score | Change |
 |---|---:|---:|---:|
-| Valley Ops | 510.34 | 560.96 | +50.62 |
-| Gale Corridor | 537.11 | 549.63 | +12.52 |
-| Cold Chain Surge | 558.41 | 562.04 | +3.63 |
-| Frontier Relay | 467.60 | 486.82 | +19.22 |
+| Valley Ops | 510.34 | 561.06 | +50.72 |
+| Gale Corridor | 537.11 | 532.30 | -4.81 |
+| Cold Chain Surge | 558.41 | 569.91 | +11.50 |
+| Frontier Relay | 467.60 | 490.03 | +22.43 |
 
-The aggregate improved from 503.1355 to 523.9497 (+20.8143). The Frontier Relay replay was inspected: the run delivered 57 orders, completed its reconnaissance scan, had no crashes/NFZ violations/invalid actions, and maintained at least 50.8 units of clearance from every visible NFZ. Storm proximity can still occur when a destination is within a storm or a moving storm later passes over a docked hub; route detours are preferred when feasible, but storms are not hard no-entry zones in the simulation.
+The integrated aggregate improved from 503.1355 to 523.8365 (+20.7010). All four maps had zero crashes, zero NFZ violations and zero invalid actions. The weakest-map replay was generated and validated with all 240 frames in order, and its final score matched the benchmark result. Storm proximity can still occur when a destination is within a storm or a moving storm later passes over a docked hub; route detours are preferred when feasible, but storms are not hard no-entry zones in the simulation.
 
-Previous standalone Phase 3 workflow evidence (pre-integration): https://github.com/Rafi12234/decode-the-storm/actions/runs/52305558590
+Integrated workflow evidence:
+- https://github.com/Rafi12234/decode-the-storm/actions/runs/52308031801
+- https://github.com/Rafi12234/decode-the-storm/actions/runs/52308024055
 
 ## Known approximation and follow-up
 
@@ -97,4 +99,4 @@ Previous standalone Phase 3 workflow evidence (pre-integration): https://github.
 - Wind and battery costs are estimated from the available observation and physics constants. The planner adds margins and replans every tick rather than assuming the estimate is exact.
 - If all routes to every hub are blocked or exceed the remaining battery, the controller avoids inventing an unsafe fallback. That situation must be visible in replay inspection and addressed through safer mission admission or fleet placement.
 
-Do not mark Phase 3 complete until the workflow and all four public-map regression results pass. Phase 4 must not be started until this checkpoint is met.
+The integrated Phase 3 acceptance checkpoint has passed. Phase 4 is now unblocked.
