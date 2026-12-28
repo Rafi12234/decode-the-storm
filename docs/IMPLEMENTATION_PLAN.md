@@ -43,13 +43,15 @@ No engine or scenario files were changed. Phase 1 is frozen; its benchmark scrip
 1. Implement the controller structure: `select_fleet()`, `__init__()`, and `decide()`.
 2. Draft a legal fleet using the available budget, fleet-size limit, drone specs, hub locations/pads and reconnaissance needs. Balance Scout sensing, Runner speed and Heavy payload; do not use a fixed fleet pattern for every map.
 3. Build a task-value function using priority, reward, deadline slack, estimated travel time, payload fit and perishable status.
-4. Assign each available order to at most one drone per tick; avoid duplicate claims and respect cargo already onboard.
-5. Prefer feasible, high-value work over simply choosing the highest-priority order.
+4. Add a conservative battery-feasibility gate before dispatch: estimate energy to reach the pickup hub, complete the delivery and reach a viable hub with reserve. This is a hard assignment constraint; full wind/storm/NFZ-aware routing follows in Phase 3.
+5. Assign each available order to at most one drone per tick; avoid duplicate claims and respect cargo already onboard.
+6. Prefer feasible, high-value work over simply choosing the highest-priority order.
 
 **Deliverable / checkpoint**
 - A valid, deterministic fleet draft on all four maps.
 - Every tick returns a plain list; no duplicate order assignments or runtime exceptions.
 - Basic delivery decisions work before advanced routing is added.
+- No drone is assigned an obviously energy-infeasible mission; detailed hazard-aware route and charging estimates remain Phase 3 work.
 
 ## Phase 3 — Safe routing, battery and charging (1:35–2:35 | 60 min)
 
