@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -196,7 +197,7 @@ def main() -> int:
         "phase": 2,
         "status": "passed" if passed else "failed",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "git_commit": __import__("os").environ.get("GITHUB_SHA", "local"),
+        "git_commit": os.environ.get("GITHUB_SHA", "local"),
         "preflight_exit_code": exit_code,
         "global_checks": global_checks,
         "phase1_baseline_aggregate": baseline_aggregate,
