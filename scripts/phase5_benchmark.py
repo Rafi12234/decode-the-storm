@@ -15,6 +15,8 @@ sys.path.insert(0, str(ROOT))
 TEST_DIR = ROOT / "tests"
 ARTIFACT_DIR = ROOT / "phase5-artifacts"
 BASELINE_PATH = ROOT / "benchmarks" / "phase4-baseline.json"
+PHASE1_BASELINE_PATH = ROOT / "benchmarks" / "phase1-baseline.json"
+PHASE2_RESULTS_PATH = ROOT / "benchmarks" / "phase2-results.json"
 EXCLUDED_DUPLICATE = "test_every_tick_has_unique_claims_valid_actions_and_safe_fleet"
 EXPECTED_SCENARIOS = {
     "pub_01_valley_ops",
@@ -63,7 +65,37 @@ def write_failure(test_summary, reason):
 def main() -> int:
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
-    print("PHASE 5 ACCEPTANCE: focused Phase 2/3/4/5 tests", flush=True)
+    phase1_baseline = json.loads(PHASE1_BASELINE_PATH.read_text(encoding="utf-8"))
+    phase2_reference = json.loads(PHASE2_RESULTS_PATH.read_text(encoding="utf-8"))
+
+    phase1_aggregate = float(phase1_baseline["public_aggregate"]["final_score"])
+    phase2_phase1_aggregate = float(
+        phase2_reference["phase1_comparison"]["baseline_aggregate"]
+    )
+    phase2_scores = {
+        row["scenario_id"]: float(row["score"])
+        for row in phase2_reference["scenario_results"]
+    }
+    phase2_average = float(phase2_reference["phase1_comparison"]["phase2_average"])
+    phase2_minimum = float(phase2_reference["phase1_comparison"]["phase2_minimum"])
+    phase2_aggregate = float(phase2_reference["phase1_comparison"]["phase2_aggregate"])
+    phase1_phase2_reference_passed = (
+        phase1_baseline.get("phase") == 1
+        and phase2_reference.get("phase") == 2
+        and phase2_reference.get("status") == "passed"
+        and set(phase2_scores) == EXPECTED_SCENARIOS
+        and abs(phase1_aggregate - phase2_phase1_aggregate) <= 0.0001
+        and abs((0.70 * phase2_average + 0.30 * phase2_minimum) - phase2_aggregate) <= 0.0001
+    )
+    if not phase1_phase2_reference_passed:
+        write_failure(
+            {"run": 0, "failures": 0, "errors": 0, "successful": False},
+            "Frozen Phase 1 baseline and Phase 2 reference chain failed integrity checks.",
+        )
+        print("[RESULT] Phase 5 acceptance FAILED: Phase 1/2 baseline integrity.")
+        return 1
+
+    print("PHASE 5 ACCEPTANCE: focused Phase 2/3/4/5 regression tests", flush=True)
     tests = run_focused_tests()
     test_summary = {
         "run": tests.testsRun,
@@ -160,7 +192,8 @@ def main() -> int:
     replay_valid = bool(replay.get("valid"))
     phase3_passed = benchmark.get("status") == "passed" and benchmark_code == 0
     passed = (
-        tests.wasSuccessful()
+        phase1_phase2_reference_passed
+        and tests.wasSuccessful()
         and phase3_passed
         and complete
         and aggregate_guard
@@ -179,6 +212,13 @@ def main() -> int:
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": os.environ.get("GITHUB_SHA", "local"),
         "unit_tests": test_summary,
+        "phase1_phase2_reference": {
+            "phase1_baseline_aggregate": phase1_aggregate,
+            "phase2_reference_phase1_aggregate": phase2_phase1_aggregate,
+            "phase2_reference_aggregate": phase2_aggregate,
+            "phase2_reference_status": phase2_reference.get("status"),
+            "passed": phase1_phase2_reference_passed,
+        },
         "phase4_reference": baseline,
         "public_results": {
             "complete": complete,
@@ -198,6 +238,7 @@ def main() -> int:
         "recon_coverage": recon_coverage,
         "weakest_map_replay": replay,
         "acceptance": {
+            "phase1_frozen_baseline_and_phase2_reference": phase1_phase2_reference_passed,
             "focused_phase2_to_phase5_tests": tests.wasSuccessful(),
             "four_public_maps_complete": complete,
             "phase2_regression_guard": phase3_passed,
@@ -243,6 +284,7 @@ def main() -> int:
         "",
         "## Acceptance gates",
         "",
+        f"- Frozen Phase 1 and Phase 2 baseline chain: {'PASS' if phase1_phase2_reference_passed else 'FAIL'}",
         f"- Focused Phase 2–5 tests: {'PASS' if tests.wasSuccessful() else 'FAIL'}",
         f"- Phase 2 regression and four-map benchmark: {'PASS' if phase3_passed else 'FAIL'}",
         f"- Phase 4 aggregate regression guard: {'PASS' if aggregate_guard else 'FAIL'}",

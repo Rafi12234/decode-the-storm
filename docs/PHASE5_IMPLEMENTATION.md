@@ -77,13 +77,13 @@ Run the one consolidated command after pulling:
 py scripts/phase5_benchmark.py
 ```
 
-It runs the focused Phase 2–5 tests and one consolidated four-public-map preflight. It retains the Phase 2 regression gate and adds a Phase 4 comparison:
+It verifies the frozen Phase 1 baseline and Phase 2 reference chain, runs the focused Phase 2–5 regression tests, and executes one consolidated four-public-map preflight. It retains the Phase 2 regression gate and adds a Phase 4 comparison:
 
 - Aggregate may not regress by more than 10 points from 534.744.
 - No public map may regress by more than 15 points from its Phase 4 score.
 - Security, sandbox, timing, determinism, zero-crash, zero-NFZ, zero-invalid-action, recon coverage and weakest-map replay remain hard gates.
 
-The all-ticks public-map unit test is excluded from the focused suite because the consolidated preflight already runs all four maps end-to-end. No duplicate per-phase CI workflow is started automatically.
+The expensive frozen Phase 1 test class is not rerun because it launches a second full baseline simulation; the committed Phase 1 results are integrity-checked against the Phase 2 reference. The duplicate all-ticks public-map unit test is excluded from the focused suite because the consolidated preflight already runs all four maps end-to-end. No duplicate per-phase CI workflow is started automatically.
 
 ## Submission freeze
 
