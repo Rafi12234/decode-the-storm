@@ -1,0 +1,52 @@
+{
+ "id": "x_02_no_orders",
+ "name": "Ghost Town",
+ "biome": "valley",
+ "description": "Zero orders, zero hidden orders.",
+ "seed": 194334,
+ "max_ticks": 240,
+ "fleet_budget": 1000,
+ "max_fleet_size": 14,
+ "default_fleet": [
+  {
+   "drone_class": "RUNNER",
+   "home_hub": "H1"
+  }
+ ],
+ "hubs": [
+  {
+   "id": "H1",
+   "name": "H1",
+   "x": 250.0,
+   "y": 250.0,
+   "charge_pads": 2
+  },
+  {
+   "id": "H2",
+   "name": "H2",
+   "x": 750.0,
+   "y": 750.0,
+   "charge_pads": 2
+  },
+  {
+   "id": "H3",
+   "name": "H3",
+   "x": 250.0,
+   "y": 750.0,
+   "charge_pads": 2
+  }
+ ],
+ "storms": [],
+ "wind_schedule": [
+  {
+   "tick": 0,
+   "vx": 0.0,
+   "vy": 0.0
+  }
+ ],
+ "no_fly_zones": [],
+ "hub_blackouts": [],
+ "recon_zones": [],
+ "orders": [],
+ "hidden_orders": []
+}
