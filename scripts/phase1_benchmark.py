@@ -19,10 +19,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "phase1-artifacts"
 EXPECTED_STARTER_BOT_BLOB_SHA = "9e96fda0a68e53c2136dd7a150bb7bf052b95383"
+REPLAY_SCENARIO = "pub_03_cold_chain_surge"
+REPLAY_TICKS = 240
 EXPECTED_SCENARIOS = (
     "pub_01_valley_ops",
     "pub_02_gale_corridor",
-    "pub_03_cold_chain_surge",
+    REPLAY_SCENARIO,
     "pub_04_frontier_relay",
 )
 
@@ -67,29 +69,29 @@ def run_command(command: list[str], log_path: Path) -> tuple[str, int]:
 
 
 def verify_original_starter() -> bool:
-    """Prevent this frozen Phase 1 script from relabeling a later bot as baseline."""
-    result = subprocess.run(
-        ["git", "rev-parse", "HEAD:bot.py"],
-        cwd=ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    actual_sha = result.stdout.strip()
-    if result.returncode != 0 or not actual_sha:
-        print("[FAIL] Could not verify the original bot.py Git blob.")
-        return False
-    if actual_sha != EXPECTED_STARTER_BOT_BLOB_SHA:
-        print(
-            "[FAIL] bot.py is no longer the untouched starter. "
-            "This frozen Phase 1 baseline must not be rerun against a later controller."
+    """Check the committed starter and the working file that run.py reads."""
+    for source, command in (
+        ("HEAD", ["git", "rev-parse", "HEAD:bot.py"]),
+        ("working tree", ["git", "hash-object", "bot.py"]),
+    ):
+        result = subprocess.run(
+            command,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         )
-        print(f"Expected blob: {EXPECTED_STARTER_BOT_BLOB_SHA}")
-        print(f"Actual blob:   {actual_sha}")
-        return False
+        actual_sha = result.stdout.strip()
+        if result.returncode != 0 or not actual_sha:
+            print(f"[FAIL] Could not verify bot.py in {source}.")
+            return False
+        if actual_sha != EXPECTED_STARTER_BOT_BLOB_SHA:
+            print(f"[FAIL] bot.py in {source} does not match the frozen starter.")
+            print(f"Expected blob: {EXPECTED_STARTER_BOT_BLOB_SHA}")
+            print(f"Actual blob:   {actual_sha}")
+            return False
     return True
 
 
@@ -173,7 +175,7 @@ def parse_baseline(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
             "timing": timing_ok,
             "determinism": deterministic,
         }
-        status = "passed" if all(checks.values()) else "failed"
+        status = "passed" if all(checks.values()) and not failures else "failed"
 
         rows.append(
             {
@@ -321,6 +323,23 @@ def write_reports(
     return report
 
 
+def validate_replay(data: Any) -> None:
+    """Require the full Cold Chain timeline, including every tick in order."""
+    if not isinstance(data, dict) or data.get("scenario_id") != REPLAY_SCENARIO:
+        raise ValueError(f"Expected a replay for {REPLAY_SCENARIO}.")
+    frames = data.get("frames")
+    if (
+        data.get("max_ticks") != REPLAY_TICKS
+        or not isinstance(frames, list)
+        or len(frames) != REPLAY_TICKS
+    ):
+        raise ValueError(f"Expected a complete {REPLAY_TICKS}-tick replay.")
+    for tick, frame in enumerate(frames):
+        actual = frame.get("tick") if isinstance(frame, dict) else None
+        if type(actual) is not int or actual != tick:
+            raise ValueError(f"Invalid or out-of-order replay frame at tick {tick}.")
+
+
 def main() -> int:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -348,7 +367,7 @@ def main() -> int:
             sys.executable,
             str(ROOT / "run.py"),
             "--scenario",
-            "pub_03_cold_chain_surge",
+            REPLAY_SCENARIO,
             "--save-replay",
             str(replay_path),
             "--no-snapshots",
@@ -357,7 +376,7 @@ def main() -> int:
     )
 
     replay_status: dict[str, Any] = {
-        "scenario_id": "pub_03_cold_chain_surge",
+        "scenario_id": REPLAY_SCENARIO,
         "command_exit_code": replay_code,
         "valid": False,
         "file_size_bytes": replay_path.stat().st_size if replay_path.is_file() else 0,
@@ -365,9 +384,11 @@ def main() -> int:
     if replay_code == 0 and replay_path.is_file() and replay_path.stat().st_size > 0:
         try:
             replay_data = json.loads(replay_path.read_text(encoding="utf-8"))
-            replay_status["valid"] = isinstance(replay_data, dict) and bool(replay_data)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            validate_replay(replay_data)
+            replay_status["valid"] = True
+        except (OSError, ValueError) as exc:
             replay_status["error"] = str(exc)
+            print(f"[FAIL] Invalid Cold Chain replay: {exc}")
 
     report = write_reports(rows, global_checks, preflight_code, replay_status)
 
