@@ -84,7 +84,9 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 
 **Status: COMPLETE — INTEGRATED REGRESSION PASSED**
 
-**Implementation branch:** `phase3/safe-routing-energy`
+**Original implementation branch** `phase3/safe-routing-energy`
+
+**Audit follow-up** on `test/phase3-coverage` integrates the current A* planner with the deferred wind suite, flight and fleet regressions, dense-scenario timing checks and benchmark validation. The [measured results](../benchmarks/phase3-results.json) and [audit notes](PHASE3_IMPLEMENTATION.md#phase-3-audit-rerun) describe the updated controller.
 
 **Implementation**
 - [x] Deterministic waypoint visibility graph for active/warned NFZs.
@@ -94,11 +96,11 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 - [x] Return-hub selection accounts for arrival-time power, blackouts and charging-pad pressure.
 - [x] Charging requests are coordinated against available hub pads.
 - [x] Integrated teammate PR #2 fixes: actual post-LOAD position and reserve-safe outage recovery.
-- [x] 16 focused Phase 3 routing/integration tests passed.
-- [x] 64 combined Phase 1, Phase 2 and Phase 3 unit tests passed.
+- [x] All 154 local tests passed after the audit fixes, including the 40 wind variants and a dense synthetic scenario.
 - [x] Four-map benchmark, determinism/timing checks and 240-frame weakest-map replay passed.
 
-**Integrated validation evidence**
+**Original integration evidence before the audit**
+
 - GitHub Actions push run: [Phase 3 integrated regression](https://github.com/Rafi12234/decode-the-storm/actions/runs/52308031801)
 - GitHub Actions PR run: [Phase 3 integrated regression](https://github.com/Rafi12234/decode-the-storm/actions/runs/52308024055)
 - Frozen Phase 2 aggregate: **503.1355**
@@ -123,7 +125,7 @@ python -m unittest discover -s tests -v
 python scripts/phase3_benchmark.py
 ```
 
-Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch, multi-order batching and relay transfers remain Phase 4 work.
+Spare Scouts can now scan nearby active zones. Phase 4 covers scheduling recon alongside paid deliveries, multi-order batching and relay transfers.
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 

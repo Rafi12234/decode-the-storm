@@ -4,7 +4,7 @@
 
 ## Scope
 
-Phase 3 implements only the routing, mission-energy and charging requirements in the implementation plan.
+Phase 3 covers routing, mission energy and charging. The audit follow-up also handles constrained fleet drafts and idle Scout recon.
 
 - Route around active and warned NFZs using deterministic intermediate waypoints.
 - Prefer storm-avoiding paths when the detour is cheaper than the modeled storm exposure.
@@ -16,7 +16,9 @@ Phase 3 implements only the routing, mission-energy and charging requirements in
 - When a drone is already inside its pickup hub's docking radius, estimate the loaded leg from the drone's actual coordinates because LOAD does not move it to the hub centre.
 - When a docked hub is in outage, move only if a powered alternate hub is reachable with the mandatory battery reserve; otherwise remain docked and wait for power.
 
-Phase 4 remains responsible for explicit reconnaissance dispatch, multi-order batching and relay transfers.
+When core roles exceed the budget or fleet cap, the draft prioritizes a Heavy if affordable, then a Runner or Scout. The planner spends spare budget beyond the usual role targets when more slots are available. A hub with zero charging pads can serve as a landing refuge. The planner excludes it from charging and mission return options.
+
+Spare Scouts can approach an active zone within sensor range if the trip and return fit the battery reserve. Deliveries take priority. Phase 4 still covers recon scheduling across the fleet, batching and relay transfers.
 
 ## Routing design
 
@@ -25,10 +27,12 @@ bot.py uses a deterministic visibility graph for each leg:
 1. Test the direct leg first.
 2. Build conservative hazard envelopes for relevant NFZs and moving/surging storms.
 3. Generate candidate waypoints around nearby hazard boundaries, keeping intermediate points inside the map.
-4. Search the small graph with deterministic Dijkstra ordering.
+4. Use deterministic A* with straight-line distance to the goal. A clear direct edge bypasses graph construction. Skip edges that cannot improve an existing route.
 5. Reject graph edges that intersect an NFZ during the edge's estimated travel interval. A drone already inside an active NFZ may take an outward escape edge; the planner does not deliberately route into one.
 6. Add a cost to storm-intersecting edges so a safe detour is preferred when practical.
-7. Recompute from the live drone position each tick and command only the next waypoint.
+7. Keep the first waypoint even when it is close. Check the next actual segment using movement speed, weather slowdown, drift and map bounds through the inclusive NFZ closing tick. If drift cancels a short step, compensate the aim. If a segment would enter a zone, try a safe alternative or wait outside.
+
+The auction evaluates up to 36 bids per drone, falling to 12 at three visible hazards and six at five. This bounds expensive path searches while keeping selection deterministic. Route, forecast and departure-speed caches expire at the next observation.
 
 The route planner uses only observations available to the participant controller. It does not read private scenario files or hardcode public map IDs.
 
@@ -42,7 +46,9 @@ For every route segment, the planner estimates:
 - The engine's storm battery multiplier when the segment intersects a conservative storm envelope.
 - Extra NFZ drain for an unavoidable escape from a zone already containing the drone.
 
-The route estimate is then given an additional safety margin. A new task is accepted only if the predicted pickup + loaded delivery + return-to-hub energy plus a reserve fits the drone's current battery. The return-hub search considers all reachable hubs and selects a hub that actually fits the mission reserve; it does not choose a blocked or battery-infeasible fallback.
+The route estimate is then given an additional safety margin. A new task is accepted only if the predicted pickup + loaded delivery + return-to-hub energy plus a reserve fits the drone's current battery. Loaded drones recheck the delivery and return legs every tick. A diversion continues to a dock to avoid alternating between delivery and recovery. The drone can recharge with cargo or unload when even a full battery cannot complete the job.
+
+A docked drone seeking power needs a powered destination and a safe reserve. An airborne drone can return near the end of the round even when its padded ETA extends beyond the last tick. If no fully padded route fits, it can use the travel energy estimate before contingency margins. When every estimate exceeds the remaining charge, the least-energy routable diversion is a last resort.
 
 This is intentionally conservative. The participant API exposes forecasts and hazard state, not a guarantee of future conditions. The controller replans every tick as new observations arrive.
 
@@ -69,7 +75,29 @@ The Phase 3 workflow runs:
 
 The acceptance gates are zero crashes, zero NFZ violations, zero invalid actions, passing security/sandbox/timing/determinism checks, a valid 240-tick replay, and no more than a 10-point aggregate / 15-point per-map regression from Phase 2.
 
-## Verified results
+## Phase 3 audit rerun
+
+On 28 December 2026, local verification of controller commit `87833ec` passed all 154 tests, including 40 full-length wind variants. The four public maps also passed the official repeated-run checks with zero crashes, NFZ violations or invalid actions. The [saved benchmark](../benchmarks/phase3-results.json) records the measured scores and timings.
+
+| Public map | Audited `76cedb3` | After fixes | Recon | Decision CPU (ms) |
+|---|---:|---:|---:|---:|
+| Valley Ops | 561.06 | 558.15 | 0/0 | 743.50 |
+| Gale Corridor | 530.23 | 562.45 | 1/1 | 1113.79 |
+| Cold Chain Surge | 588.45 | 568.02 | 1/1 | 490.20 |
+| Frontier Relay | 491.91 | 478.62 | 1/1 | 1004.33 |
+
+The public aggregate was **522.8530**, down 4.7588 from the scores in the audit and up 19.7175 from the frozen Phase 2 reference. Frontier Relay was the weakest map. Its newly exported replay contained 240 ordered frames and matched its score of 478.62. Duplicate or missing reference rows, stale exports, truncated replays and mismatched scores now fail validation.
+
+The original dense scenario was unavailable. The seeded fixture in `tests/test_phase3_dense.py` uses 12 drones, 205 orders, three moving storms and three NFZs. On this machine, decision CPU fell from 76.26 to 8.20 seconds with 77 deliveries in both runs. The revised controller used 82.23 ms on its slowest tick and had zero safety incidents. The same fixture with a 14-slot cap drafted 13 drones within budget and used 9.03 seconds of decision CPU. Hardware and map layout affect timing. No private competition maps were available.
+
+Run both checks from the repository root.
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 scripts/phase3_benchmark.py
+```
+
+## Original integration results before the audit
 
 The integrated GitHub Actions Phase 3 regression passed all stages:
 
@@ -97,6 +125,6 @@ Integrated workflow evidence:
 
 - Storm movement is represented by a conservative swept envelope over the exposed forecast horizon; it is not a guarantee against unknown future wind changes.
 - Wind and battery costs are estimated from the available observation and physics constants. The planner adds margins and replans every tick rather than assuming the estimate is exact.
-- If all routes to every hub are blocked or exceed the remaining battery, the controller avoids inventing an unsafe fallback. That situation must be visible in replay inspection and addressed through safer mission admission or fleet placement.
+- An airborne diversion cannot guarantee survival if the remaining charge is physically insufficient. If every route is blocked, the controller waits and replans.
 
 The integrated Phase 3 acceptance checkpoint has passed. Phase 4 is now unblocked.

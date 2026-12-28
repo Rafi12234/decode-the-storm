@@ -46,12 +46,7 @@ It performs the complete Phase 1 validation in one controlled sequence:
 5. Runs one additional Cold Chain scenario only to save a replay for inspection; it does not repeat the full four-map benchmark.
 6. Validates the replay JSON and writes JSON/Markdown reports.
 
-The test completed successfully.
-
-<row align="center" gap={2}>
-  <badge color="success">GitHub Actions run #6: SUCCESS</badge>
-  <badge color="success">4/4 maps passed</badge>
-</row>
+**GitHub Actions run #6 passed all four maps.**
 
 - Run: [GitHub Actions — Phase 1 Baseline](https://github.com/Rafi12234/decode-the-storm/actions/runs/52296664727)
 - Measured commit: `2d737587980ba8ff25f4e05b69e96b6159e9ba05`
@@ -67,20 +62,7 @@ The test completed successfully.
 | Cold Chain Surge | 215.88 | 102.5 | 42.6 | 65.8 | 0.0 | +5.0 | 38/160 | 1/1 | 9 | 0 | 0 | 3.75 |
 | Frontier Relay | 100.22 | 52.1 | 22.3 | 25.2 | 0.0 | +0.6 | 15/145 | 1/1 | 10 | 0 | 0 | 3.65 |
 
-<box border radius="lg" padding={3} gap={2}>
-  **Public aggregate — starter baseline**
-  <title size="2xl" tabularNums>151.51</title>
-  <text color="secondary" size="xs">70% average + 30% minimum</text>
-  <divider color="subtle"/>
-  <row justify="between">
-    <text color="secondary" size="sm">Average</text>
-    **173.4875**
-  </row>
-  <row justify="between">
-    <text color="secondary" size="sm">Minimum</text>
-    **100.22**
-  </row>
-</box>
+**Public aggregate for the starter controller was 151.51.** The calculation weights the average score of 173.4875 at 70% and the minimum score of 100.22 at 30%.
 
 ### Runtime headroom
 
@@ -104,7 +86,7 @@ The 240-frame Cold Chain replay was generated, its JSON validated, and its frame
 - 0 NFZ violations and 0 invalid actions.
 - First crash: `D06_H` at tick 68. Last crash: tick 167.
 
-**Important failure diagnosis:** `D06_H` was already returning toward a hub. Its observed battery fell from 7.2 to 4.8, then 2.4, then 0 while it was still outside the 25-unit docking radius. The drone then crashed. This is direct evidence that the starter's fixed 40% return threshold is not a safe return-energy calculation.
+**Important failure diagnosis:** `D06_H` was already returning toward a hub. Its observed battery fell from 7.2 to 4.8, then 2.4, then 0 while it was still outside the 25-unit docking radius. The drone then crashed. This is direct evidence that a fixed threshold of 40 battery units can leave too little energy to get home.
 
 The replay trajectory inspection also shows direct routes repeatedly crossing the map and converging around hubs. The starter does not explicitly plan a safe delivery-plus-return route.
 
@@ -119,7 +101,7 @@ These findings combine static source review with the actual baseline measurement
 | Fleet drafting | Fixed RUNNER / SCOUT / HEAVY cycle with SCOUT fallback | Fleet composition is not adapted to map demand or geometry |
 | Task selection | Greedy priority and reward selection | No deadline-feasibility or full-trip value calculation |
 | Loading | One order per load | No payload-aware multi-order batching |
-| Battery | Fixed 40% return threshold | 8–10 crashes per map; return threshold does not ensure hub reachability |
+| Battery | Return below 40 battery units | 8–10 crashes per map; return threshold does not ensure hub reachability |
 | Routing | Direct target/hub movement | No explicit wind-, storm-, surge- or NFZ-aware waypoint planning |
 | Perishables | No freshness-aware planning | 12 of 38 Cold Chain deliveries were late; freshness needs to influence task value |
 | Recon | No explicit recon-zone targeting | 1/1 zones were scanned on three maps, apparently incidentally rather than by a deliberate policy |
