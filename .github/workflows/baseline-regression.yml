@@ -1,4 +1,4 @@
-name: Decode the Storm - Baseline & Regression
+name: Decode the Storm - Phase 1 Baseline
 
 on:
   push:
@@ -9,6 +9,9 @@ on:
       - "run.py"
       - "skyfleet/**"
       - "scenarios/**"
+      - "scripts/phase1_benchmark.py"
+      - "docs/**"
+      - ".gitignore"
       - ".github/workflows/baseline-regression.yml"
   workflow_dispatch:
 
@@ -20,10 +23,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  public-benchmark:
-    name: Four-map benchmark and preflight validation
+  phase1-baseline:
+    name: Complete Phase 1 benchmark and evidence capture
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -35,21 +38,14 @@ jobs:
           python-version: "3.11"
           cache: "false"
 
-      - name: Record starter/controller baseline on all public maps
-        run: |
-          python run.py --all --no-snapshots | tee baseline-scores.txt
+      - name: Run the consolidated Phase 1 suite
+        run: python scripts/phase1_benchmark.py
 
-      - name: Run security, fleet, timing and determinism checks
-        run: |
-          python run.py --check --all | tee preflight-checks.txt
-
-      - name: Upload benchmark evidence
+      - name: Upload complete Phase 1 evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: decode-the-storm-baseline-${{ github.sha }}
-          path: |
-            baseline-scores.txt
-            preflight-checks.txt
+          name: decode-the-storm-phase1-${{ github.sha }}
+          path: phase1-artifacts/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 90
