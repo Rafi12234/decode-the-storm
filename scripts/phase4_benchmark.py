@@ -65,25 +65,45 @@ def main() -> int:
     print("\nPHASE 4 ACCEPTANCE: one consolidated four-map benchmark", flush=True)
     from scripts import phase3_benchmark
 
-    benchmark_code = phase3_benchmark.main()
     phase3_report_path = phase3_benchmark.ARTIFACT_DIR / "phase3-results.json"
+    phase3_report_path.unlink(missing_ok=True)
+    benchmark_code = phase3_benchmark.main()
     if not phase3_report_path.is_file():
         raise RuntimeError("Consolidated benchmark did not produce phase3-results.json.")
     benchmark = json.loads(phase3_report_path.read_text(encoding="utf-8"))
 
+    expected_scenarios = set(phase3_benchmark.EXPECTED)
+    scenario_results = benchmark.get("scenario_results")
     recon_coverage = {}
-    recon_passed = True
-    for row in benchmark.get("scenario_results", []):
-        operations = row.get("operations") or {}
-        total = int(operations.get("recon_total", 0))
-        scanned = int(operations.get("recon_scanned", 0))
-        recon_coverage[row["scenario_id"]] = {
-            "scanned": scanned,
-            "total": total,
-            "passed": total == 0 or scanned >= 1,
-        }
-        if total > 0 and scanned < 1:
-            recon_passed = False
+    recon_passed = isinstance(scenario_results, list) and len(scenario_results) == len(expected_scenarios)
+    if isinstance(scenario_results, list):
+        for row in scenario_results:
+            if not isinstance(row, dict) or not isinstance(row.get("scenario_id"), str):
+                recon_passed = False
+                continue
+            sid = row["scenario_id"]
+            if sid in recon_coverage:
+                recon_passed = False
+            operations = row.get("operations")
+            total = operations.get("recon_total") if isinstance(operations, dict) else None
+            scanned = operations.get("recon_scanned") if isinstance(operations, dict) else None
+            valid_counts = (
+                type(total) is int and type(scanned) is int and total >= 0 and scanned >= 0
+            )
+            if not valid_counts:
+                recon_coverage[sid] = {"scanned": None, "total": None, "passed": False}
+                recon_passed = False
+                continue
+            row_passed = total == 0 or scanned >= 1
+            recon_coverage[sid] = {
+                "scanned": scanned,
+                "total": total,
+                "passed": row_passed,
+            }
+            if not row_passed:
+                recon_passed = False
+    if set(recon_coverage) != expected_scenarios:
+        recon_passed = False
 
     passed = benchmark_code == 0 and benchmark.get("status") == "passed" and recon_passed
     report = {
@@ -121,8 +141,10 @@ def main() -> int:
         "|---|---:|---:|---|",
     ]
     for scenario_id, values in recon_coverage.items():
+        scanned_label = values["scanned"] if values["scanned"] is not None else "—"
+        total_label = values["total"] if values["total"] is not None else "—"
         lines.append(
-            f"| {scenario_id} | {values['scanned']} | {values['total']} | "
+            f"| {scenario_id} | {scanned_label} | {total_label} | "
             f"{'PASS' if values['passed'] else 'FAIL'} |"
         )
     lines.extend([
