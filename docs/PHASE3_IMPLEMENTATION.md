@@ -71,7 +71,7 @@ The acceptance gates are zero crashes, zero NFZ violations, zero invalid actions
 
 ## Verified results
 
-GitHub Actions Phase 3 Regression run 10 passed all stages:
+The integrated GitHub Actions Phase 3 regression passed all stages:
 
 - **64 combined Phase 1, Phase 2 and Phase 3 unit tests passed**, including all 16 focused Phase 3 tests.
 - AST security and sandbox loading passed.
