@@ -1,0 +1,55 @@
+name: Decode the Storm - Baseline & Regression
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "bot.py"
+      - "run.py"
+      - "skyfleet/**"
+      - "scenarios/**"
+      - ".github/workflows/baseline-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: decode-the-storm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-benchmark:
+    name: Four-map benchmark and preflight validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "false"
+
+      - name: Record starter/controller baseline on all public maps
+        run: |
+          python run.py --all --no-snapshots | tee baseline-scores.txt
+
+      - name: Run security, fleet, timing and determinism checks
+        run: |
+          python run.py --check --all | tee preflight-checks.txt
+
+      - name: Upload benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: decode-the-storm-baseline-${{ github.sha }}
+          path: |
+            baseline-scores.txt
+            preflight-checks.txt
+          if-no-files-found: warn
+          retention-days: 14
