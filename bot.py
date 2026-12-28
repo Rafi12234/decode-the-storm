@@ -6,6 +6,7 @@ import heapq
 import math
 
 from skyfleet.helpers import (
+    DELIVERY_RADIUS,
     DIST_DRAIN_COEFF,
     DRONE_SPECS,
     HUB_DOCK_RADIUS,
@@ -452,12 +453,19 @@ class SkyFleetController:
         storm_envelopes = self._storm_envelopes(state, depart_tick, direct_eta)
         hazards: list[dict] = []
         for zone in relevant_nfzs:
-            hazards.append({
-                "kind": "nfz",
-                "x": float(zone["x"]),
-                "y": float(zone["y"]),
-                "radius": float(zone.get("radius", 0.0)) + 12.0,
-            })
+            zone_radius = float(zone.get("radius", 0.0)) + 12.0
+            # Only create waypoint rings for zones near the direct corridor.
+            # Every candidate edge is still checked against every relevant NFZ.
+            if self._point_segment_distance(
+                float(zone["x"]), float(zone["y"]),
+                start[0], start[1], goal[0], goal[1],
+            ) <= zone_radius + 80.0:
+                hazards.append({
+                    "kind": "nfz",
+                    "x": float(zone["x"]),
+                    "y": float(zone["y"]),
+                    "radius": zone_radius,
+                })
         for storm in storm_envelopes:
             if self._point_segment_distance(
                 storm["x"], storm["y"], start[0], start[1], goal[0], goal[1]
