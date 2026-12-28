@@ -6,6 +6,8 @@ on:
       - main
       - "phase3/**"
     paths:
+      - ".github/workflows/phase3-regression.yml"
+      - "tests/test_phase1.py"
       - "bot.py"
       - "scripts/phase3_benchmark.py"
       - "tests/test_phase2.py"
