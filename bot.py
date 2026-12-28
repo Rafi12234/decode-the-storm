@@ -420,9 +420,39 @@ class SkyFleetController:
     ) -> dict | None:
         start = (float(start[0]), float(start[1]))
         goal = (float(goal[0]), float(goal[1]))
+        wind_now = state.get("wind", {})
+        wind_signature = (
+            round(float(wind_now.get("vx", 0.0)), 2),
+            round(float(wind_now.get("vy", 0.0)), 2),
+            tuple(
+                (int(item.get("tick", 0)), round(float(item.get("vx", 0.0)), 2), round(float(item.get("vy", 0.0)), 2))
+                for item in state.get("wind_forecast", [])
+            ),
+        )
+        nfz_signature = tuple(
+            (
+                str(zone.get("id", "")), round(float(zone.get("x", 0.0)), 1),
+                round(float(zone.get("y", 0.0)), 1), round(float(zone.get("radius", 0.0)), 1),
+                int(zone.get("start_tick", 0)), int(zone.get("end_tick", self.max_ticks)),
+                str(zone.get("status", "ACTIVE")),
+            )
+            for zone in state.get("no_fly_zones", [])
+        )
+        storm_signature = tuple(
+            (
+                str(storm.get("id", "")), round(float(storm.get("x", 0.0)), 1),
+                round(float(storm.get("y", 0.0)), 1), round(float(storm.get("vx", 0.0)), 2),
+                round(float(storm.get("vy", 0.0)), 2), round(float(storm.get("radius", 0.0)), 1),
+                round(float(storm.get("target_radius", 0.0)), 1),
+                str(storm.get("surge_status", "CALM")),
+            )
+            for storm in state.get("storms", [])
+        )
         cache_key = (
             round(start[0], 1), round(start[1], 1), round(goal[0], 1), round(goal[1], 1),
-            dclass, round(float(payload_weight), 2), int(depart_tick), round(float(stop_radius), 1),
+            dclass, round(float(payload_weight), 2), int(state.get("tick", 0)),
+            int(depart_tick), round(float(stop_radius), 1), wind_signature,
+            nfz_signature, storm_signature,
         )
         if cache_key in self.route_cache:
             return self.route_cache[cache_key]
