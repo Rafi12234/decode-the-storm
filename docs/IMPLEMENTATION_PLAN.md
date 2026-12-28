@@ -84,9 +84,7 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 
 **Status: COMPLETE — INTEGRATED REGRESSION PASSED**
 
-**Original implementation branch** `phase3/safe-routing-energy`
-
-**Audit follow-up** on `test/phase3-coverage` integrates the current A* planner with the deferred wind suite, flight and fleet regressions, dense-scenario timing checks and benchmark validation. The [measured results](../benchmarks/phase3-results.json) and [audit notes](PHASE3_IMPLEMENTATION.md#phase-3-audit-rerun) describe the updated controller.
+**Implementation branch:** `phase3/safe-routing-energy`
 
 **Implementation**
 - [x] Deterministic waypoint visibility graph for active/warned NFZs.
@@ -96,11 +94,11 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 - [x] Return-hub selection accounts for arrival-time power, blackouts and charging-pad pressure.
 - [x] Charging requests are coordinated against available hub pads.
 - [x] Integrated teammate PR #2 fixes: actual post-LOAD position and reserve-safe outage recovery.
-- [x] All 154 local tests passed after the audit fixes, including the 40 wind variants and a dense synthetic scenario.
+- [x] 16 focused Phase 3 routing/integration tests passed.
+- [x] 64 combined Phase 1, Phase 2 and Phase 3 unit tests passed.
 - [x] Four-map benchmark, determinism/timing checks and 240-frame weakest-map replay passed.
 
-**Original integration evidence before the audit**
-
+**Integrated validation evidence**
 - GitHub Actions push run: [Phase 3 integrated regression](https://github.com/Rafi12234/decode-the-storm/actions/runs/52308031801)
 - GitHub Actions PR run: [Phase 3 integrated regression](https://github.com/Rafi12234/decode-the-storm/actions/runs/52308024055)
 - Frozen Phase 2 aggregate: **503.1355**
@@ -125,21 +123,39 @@ python -m unittest discover -s tests -v
 python scripts/phase3_benchmark.py
 ```
 
-Spare Scouts can now scan nearby active zones. Phase 4 covers scheduling recon alongside paid deliveries, multi-order batching and relay transfers.
+Phase 3 supplemental audit fixes and the integrated Phase 4 controller are described in [the audit follow-up](PHASE3_IMPLEMENTATION.md#supplemental-audit-and-phase-4-integration).
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 
-**Tasks**
-1. **Reconnaissance:** Send suitable Scouts toward active recon-zone centers. Use each drone's `sensor_radius` and the zone's active/expiry window; the displayed zone radius is not the scanning radius. Re-plan when hidden orders are revealed.
-2. **Perishables and deadlines:** Prioritize Critical/Urgent orders with achievable deadlines; account for freshness decay from the first load, including after a relay.
-3. **Multi-order batching:** Load multiple orders only when total payload, delivery sequence, deadlines, freshness and battery reserve make the combined trip worthwhile.
-4. **Relay transfers:** Add `UNLOAD`/`LOAD` only when a hub transfer genuinely improves delivery time or reachability. Respect fleet execution order: an unloading drone must execute before the receiving drone for a same-tick relay.
-5. Reassess assignments every tick as orders spawn, expire, get delivered or become available after a scan.
+**Status: COMPLETE — CONSOLIDATED ACCEPTANCE PASSED**
 
-**Deliverable / checkpoint**
-- Recon scans unlock hidden work where possible.
-- Batch and relay decisions are feasible and score-positive.
-- No cargo is stranded by an unsafe route or avoidable charging/blackout decision.
+**Implementation**
+- [x] Recon-zone definitions are retained from initial_recon_zones, including future activation windows.
+- [x] Recon dispatch uses each drone's actual sensor_radius, not the zone's displayed radius.
+- [x] Scouts are preferred; a different drone class is a safe fallback only when it can reach the zone and a powered return hub with reserve.
+- [x] Future zones are staged near activation; active/expiry windows and return-energy feasibility are checked.
+- [x] Newly revealed orders enter the normal deterministic auction on the next decision tick.
+- [x] Perishable value is projected from the original first_loaded_tick, including after a relay; deadline slack, priority and expiry remain part of mission scoring.
+- [x] Two-order same-hub batches compare both delivery sequences and require payload, expiry, freshness, powered return and battery reserve feasibility.
+- [x] A batch is selected only when its combined trip is at least 8% faster than two independent sorties and its score rate exceeds the best single mission.
+- [x] Relay candidates compare direct delivery against a powered-hub handoff, verify sender/receiver battery and return feasibility, and are rejected unless delivery time or reachability improves.
+- [x] Same-tick relay UNLOAD/LOAD is emitted only when the unloading drone appears first in engine fleet order; otherwise the receiver loads on the next tick.
+- [x] Existing single, batch, recon and relay assignments are revalidated against live orders, deadlines, weather, power and battery each tick.
+- [x] Added focused regression coverage for recon windows/sensor radius, batching/payload, freshness continuity, relay benefit and fleet execution order.
+- [x] Added one consolidated Phase 4 acceptance command. It runs the full Phase 1–4 regression suite, including the wind and dense-map tests, and one official four-map benchmark.
+
+**Single consolidated command:** py scripts/phase4_benchmark.py
+
+**Acceptance gates**
+- Focused Phase 2/3/4 regression tests pass.
+- All four public maps pass sandbox, deterministic-run, timing, crash, NFZ, invalid-action and Phase 2 score-regression checks.
+- Recon coverage is non-zero on every public map that contains a recon zone.
+- The weakest-map replay contains exactly 240 ordered frames.
+- Batch and relay mechanics are covered by deterministic synthetic tests.
+
+**Design record:** [Phase 4 implementation details](PHASE4_IMPLEMENTATION.md)
+
+**Original acceptance result (commit 8616ec83):** 50 focused tests passed; all four public maps passed security, sandbox, timing, determinism, safety and Phase 2 score-regression gates; recon scanned 1/1 zones on each map that has recon; the 240-frame weakest-map replay validated. Aggregate: 534.744 (+31.6085 versus Phase 2). Phase 5 is unblocked.
 
 ## Phase 5 — Regression, tuning and submission readiness (3:40–5:00 | 80 min)
 

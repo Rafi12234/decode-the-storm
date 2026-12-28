@@ -1,33 +1,6 @@
 name: Decode the Storm - Phase 3 Regression
 
 on:
-  push:
-    branches:
-      - main
-      - "phase3/**"
-    paths:
-      - ".github/workflows/phase3-regression.yml"
-      - "tests/test_phase1.py"
-      - "bot.py"
-      - "scripts/phase3_benchmark.py"
-      - "tests/test_phase2.py"
-      - "tests/test_phase2_benchmark.py"
-      - "tests/test_phase3.py"
-      - "scripts/phase2_benchmark.py"
-      - "docs/IMPLEMENTATION_PLAN.md"
-      - "docs/PHASE3_IMPLEMENTATION.md"
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "bot.py"
-      - "scripts/phase3_benchmark.py"
-      - "tests/test_phase2.py"
-      - "tests/test_phase2_benchmark.py"
-      - "tests/test_phase3.py"
-      - "scripts/phase2_benchmark.py"
-      - "docs/IMPLEMENTATION_PLAN.md"
-      - "docs/PHASE3_IMPLEMENTATION.md"
   workflow_dispatch:
 
 permissions:

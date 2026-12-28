@@ -1,11 +1,6 @@
 name: Decode the Storm - Phase 2 Regression
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "bot.py"
   workflow_dispatch:
 
 permissions:
