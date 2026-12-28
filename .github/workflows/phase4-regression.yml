@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: decode-the-storm-phase4-\${{ github.ref }}
+  group: decode-the-storm-phase4-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,7 +43,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: decode-the-storm-phase4-\${{ github.sha }}
+          name: decode-the-storm-phase4-${{ github.sha }}
           path: |
             phase4-artifacts/
             phase3-artifacts/
