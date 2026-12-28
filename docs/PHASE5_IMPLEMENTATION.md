@@ -77,7 +77,7 @@ Run the one consolidated command after pulling:
 py scripts/phase5_benchmark.py
 ```
 
-It verifies the frozen Phase 1 baseline and Phase 2 reference chain, runs the focused Phase 2–5 regression tests, and executes one consolidated four-public-map preflight. It retains the Phase 2 regression gate and adds a Phase 4 comparison:
+It verifies the frozen Phase 1 baseline, Phase 2 reference chain and Phase 4 score snapshot, runs the focused Phase 2–5 regression tests, and executes one consolidated four-public-map preflight. It retains the Phase 2 regression gate and adds a Phase 4 comparison:
 
 - Aggregate may not regress by more than 10 points from 534.744.
 - No public map may regress by more than 15 points from its Phase 4 score.

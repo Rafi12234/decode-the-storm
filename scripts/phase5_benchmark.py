@@ -79,6 +79,32 @@ def main() -> int:
     phase2_average = float(phase2_reference["phase1_comparison"]["phase2_average"])
     phase2_minimum = float(phase2_reference["phase1_comparison"]["phase2_minimum"])
     phase2_aggregate = float(phase2_reference["phase1_comparison"]["phase2_aggregate"])
+    phase2_calculated_average = (
+        sum(phase2_scores.values()) / len(phase2_scores)
+        if phase2_scores else 0.0
+    )
+    phase2_calculated_minimum = min(phase2_scores.values()) if phase2_scores else 0.0
+    phase4_scores = {
+        scenario_id: float(score)
+        for scenario_id, score in baseline["scenario_scores"].items()
+    }
+    phase4_calculated_average = (
+        sum(phase4_scores.values()) / len(phase4_scores)
+        if phase4_scores else 0.0
+    )
+    phase4_calculated_minimum = min(phase4_scores.values()) if phase4_scores else 0.0
+    phase4_calculated_aggregate = (
+        0.70 * phase4_calculated_average + 0.30 * phase4_calculated_minimum
+    )
+    phase4_reference_passed = (
+        baseline.get("phase") == 4
+        and baseline.get("status") == "passed"
+        and len(str(baseline.get("source", {}).get("controller_commit", ""))) == 40
+        and set(phase4_scores) == EXPECTED_SCENARIOS
+        and abs(phase4_calculated_average - float(baseline["average_score"])) <= 0.0001
+        and abs(phase4_calculated_minimum - float(baseline["minimum_score"])) <= 0.0001
+        and abs(phase4_calculated_aggregate - float(baseline["aggregate"])) <= 0.0001
+    )
     phase1_phase2_reference_passed = (
         phase1_baseline.get("phase") == 1
         and phase2_reference.get("phase") == 2
@@ -86,11 +112,13 @@ def main() -> int:
         and set(phase2_scores) == EXPECTED_SCENARIOS
         and abs(phase1_aggregate - phase2_phase1_aggregate) <= 0.0001
         and abs((0.70 * phase2_average + 0.30 * phase2_minimum) - phase2_aggregate) <= 0.0001
+        and abs(phase2_calculated_average - phase2_average) <= 0.0001
+        and abs(phase2_calculated_minimum - phase2_minimum) <= 0.0001
     )
-    if not phase1_phase2_reference_passed:
+    if not phase1_phase2_reference_passed or not phase4_reference_passed:
         write_failure(
             {"run": 0, "failures": 0, "errors": 0, "successful": False},
-            "Frozen Phase 1 baseline and Phase 2 reference chain failed integrity checks.",
+            "Frozen Phase 1, Phase 2 and Phase 4 reference integrity checks failed.",
         )
         print("[RESULT] Phase 5 acceptance FAILED: Phase 1/2 baseline integrity.")
         return 1
@@ -193,6 +221,7 @@ def main() -> int:
     phase3_passed = benchmark.get("status") == "passed" and benchmark_code == 0
     passed = (
         phase1_phase2_reference_passed
+        and phase4_reference_passed
         and tests.wasSuccessful()
         and phase3_passed
         and complete
@@ -219,6 +248,12 @@ def main() -> int:
             "phase2_reference_status": phase2_reference.get("status"),
             "passed": phase1_phase2_reference_passed,
         },
+        "phase4_reference_integrity": {
+            "calculated_average": round(phase4_calculated_average, 4),
+            "calculated_minimum": round(phase4_calculated_minimum, 4),
+            "calculated_aggregate": round(phase4_calculated_aggregate, 4),
+            "passed": phase4_reference_passed,
+        },
         "phase4_reference": baseline,
         "public_results": {
             "complete": complete,
@@ -239,6 +274,7 @@ def main() -> int:
         "weakest_map_replay": replay,
         "acceptance": {
             "phase1_frozen_baseline_and_phase2_reference": phase1_phase2_reference_passed,
+            "phase4_baseline_integrity": phase4_reference_passed,
             "focused_phase2_to_phase5_tests": tests.wasSuccessful(),
             "four_public_maps_complete": complete,
             "phase2_regression_guard": phase3_passed,
@@ -285,6 +321,7 @@ def main() -> int:
         "## Acceptance gates",
         "",
         f"- Frozen Phase 1 and Phase 2 baseline chain: {'PASS' if phase1_phase2_reference_passed else 'FAIL'}",
+        f"- Phase 4 baseline integrity: {'PASS' if phase4_reference_passed else 'FAIL'}",
         f"- Focused Phase 2–5 tests: {'PASS' if tests.wasSuccessful() else 'FAIL'}",
         f"- Phase 2 regression and four-map benchmark: {'PASS' if phase3_passed else 'FAIL'}",
         f"- Phase 4 aggregate regression guard: {'PASS' if aggregate_guard else 'FAIL'}",
