@@ -172,3 +172,15 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_previous_replay_cannot_replace_missing_export(self):
         self.check_report(stale=True)
+
+    def test_ambiguous_preflight_blocks_fail(self):
+        self.check_report(log=runner_log(SCORES) + "\n" + runner_log(SCORES))
+
+    def test_invalid_reference_scores_and_aggregate_fail_closed(self):
+        for value in (None, False, float("nan"), float("inf")):
+            with self.subTest(value=value):
+                self.reference["scenario_results"][0]["score"] = value
+                self.check_report()
+        self.reference["scenario_results"][0]["score"] = 560
+        self.reference["phase1_comparison"] = None
+        self.check_report()
