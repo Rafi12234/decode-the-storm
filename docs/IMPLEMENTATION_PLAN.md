@@ -127,17 +127,35 @@ Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch,
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 
-**Tasks**
-1. **Reconnaissance:** Send suitable Scouts toward active recon-zone centers. Use each drone's `sensor_radius` and the zone's active/expiry window; the displayed zone radius is not the scanning radius. Re-plan when hidden orders are revealed.
-2. **Perishables and deadlines:** Prioritize Critical/Urgent orders with achievable deadlines; account for freshness decay from the first load, including after a relay.
-3. **Multi-order batching:** Load multiple orders only when total payload, delivery sequence, deadlines, freshness and battery reserve make the combined trip worthwhile.
-4. **Relay transfers:** Add `UNLOAD`/`LOAD` only when a hub transfer genuinely improves delivery time or reachability. Respect fleet execution order: an unloading drone must execute before the receiving drone for a same-tick relay.
-5. Reassess assignments every tick as orders spawn, expire, get delivered or become available after a scan.
+**Status: IMPLEMENTED — CONSOLIDATED ACCEPTANCE PENDING**
 
-**Deliverable / checkpoint**
-- Recon scans unlock hidden work where possible.
-- Batch and relay decisions are feasible and score-positive.
-- No cargo is stranded by an unsafe route or avoidable charging/blackout decision.
+**Implementation**
+- [x] Recon-zone definitions are retained from initial_recon_zones, including future activation windows.
+- [x] Recon dispatch uses each drone's actual sensor_radius, not the zone's displayed radius.
+- [x] Scouts are preferred; a different drone class is a safe fallback only when it can reach the zone and a powered return hub with reserve.
+- [x] Future zones are staged near activation; active/expiry windows and return-energy feasibility are checked.
+- [x] Newly revealed orders enter the normal deterministic auction on the next decision tick.
+- [x] Perishable value is projected from the original first_loaded_tick, including after a relay; deadline slack, priority and expiry remain part of mission scoring.
+- [x] Two-order same-hub batches compare both delivery sequences and require payload, expiry, freshness, powered return and battery reserve feasibility.
+- [x] A batch is selected only when its combined trip is at least 8% faster than two independent sorties and its score rate exceeds the best single mission.
+- [x] Relay candidates compare direct delivery against a powered-hub handoff, verify sender/receiver battery and return feasibility, and are rejected unless delivery time or reachability improves.
+- [x] Same-tick relay UNLOAD/LOAD is emitted only when the unloading drone appears first in engine fleet order; otherwise the receiver loads on the next tick.
+- [x] Existing single, batch, recon and relay assignments are revalidated against live orders, deadlines, weather, power and battery each tick.
+- [x] Added focused regression coverage for recon windows/sensor radius, batching/payload, freshness continuity, relay benefit and fleet execution order.
+- [x] Added one consolidated Phase 4 acceptance command. It runs focused Phase 2/3/4 tests and one four-map benchmark; it does not repeat the expensive Phase 1 baseline, Phase 2 benchmark harness or duplicate all-tick test.
+
+**Single consolidated command:** py scripts/phase4_benchmark.py
+
+**Acceptance gates**
+- Focused Phase 2/3/4 regression tests pass.
+- All four public maps pass sandbox, deterministic-run, timing, crash, NFZ, invalid-action and Phase 2 score-regression checks.
+- Recon coverage is non-zero on every public map that contains a recon zone.
+- The weakest-map replay contains exactly 240 ordered frames.
+- Batch and relay mechanics are covered by deterministic synthetic tests.
+
+**Design record:** [Phase 4 implementation details](PHASE4_IMPLEMENTATION.md)
+
+The consolidated acceptance is still pending. Phase 5 begins only after this one run passes.
 
 ## Phase 5 — Regression, tuning and submission readiness (3:40–5:00 | 80 min)
 
