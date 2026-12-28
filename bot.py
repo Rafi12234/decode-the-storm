@@ -1939,7 +1939,7 @@ class SkyFleetController:
         charge_slots: set[str] = set()
         for hub_id, group in charge_groups.items():
             hub = hub_by_id.get(hub_id, {})
-            slots = max(0, int(hub.get("charge_pads", 1)) - int(hub.get("occupied_pads", 0)))
+            slots = max(0, int(hub.get("charge_pads", 1)))
             group.sort(key=lambda item: (
                 float(item["battery"]) / max(1.0, float(item["max_battery"])),
                 str(item["id"]),

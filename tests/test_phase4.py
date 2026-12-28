@@ -211,3 +211,18 @@ class Phase4RelayTests(unittest.TestCase):
         state = make_state([sender, receiver], [order])
         actions = {a["drone_id"]: a for a in bot.decide(state)}
         self.assertNotEqual(actions["D01_S"]["type"], "UNLOAD")
+
+
+class Phase4ChargingTests(unittest.TestCase):
+    def test_current_pad_occupants_are_reissued_charge_requests(self):
+        bot = make_controller()
+        first = make_drone("D01_R", "RUNNER", battery=20.0)
+        second = make_drone("D02_R", "RUNNER", battery=30.0)
+        first["status"] = "CHARGING"
+        second["status"] = "DOCKED"
+        hubs = [make_hub(pads=2), make_hub("H2", 900.0, 100.0)]
+        hubs[0]["occupied_pads"] = 1
+        state = make_state([first, second], hubs=hubs)
+        actions = {a["drone_id"]: a for a in bot.decide(state)}
+        self.assertEqual(actions["D01_R"]["type"], "CHARGE")
+        self.assertEqual(actions["D02_R"]["type"], "CHARGE")
