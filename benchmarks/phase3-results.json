@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "phase": 3,
+  "status": "passed",
+  "engine_version": "2.1.0",
+  "generated_at_utc": "2026-12-28T15:09:14.037315+00:00",
+  "git_commit": "81b3f1889aa53863f0f175fc566cdf4c5e3a9acf",
+  "preflight_exit_code": 0,
+  "global_checks": {
+    "ast_security": true,
+    "sandbox_load": true,
+    "four_public_maps": true,
+    "phase2_reference": true
+  },
+  "phase2_reference": {
+    "aggregate": 503.1355,
+    "scenario_scores": {
+      "pub_01_valley_ops": 510.34,
+      "pub_02_gale_corridor": 537.11,
+      "pub_03_cold_chain_surge": 558.41,
+      "pub_04_frontier_relay": 467.6
+    }
+  },
+  "phase3_public_aggregate": {
+    "complete": true,
+    "average_score": 551.1025,
+    "minimum_score": 504.36,
+    "final_score": 537.0797,
+    "delta_vs_phase2": 33.9442,
+    "score_guard": true,
+    "guard_policy": "aggregate may not regress by more than 10 points; no map may regress by more than 15 points"
+  },
+  "scenario_results": [
+    {
+      "scenario_id": "pub_01_valley_ops",
+      "status": "passed",
+      "score": {
+        "total": 566.29,
+        "delivery_value": 219.9,
+        "ontime_sla": 117.0,
+        "energy_efficiency": 93.8,
+        "fleet_safety": 125.0,
+        "early_bonus": 10.6
+      },
+      "operations": {
+        "delivered": 84,
+        "total_orders": 145,
+        "recon_scanned": 0,
+        "recon_total": 0,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:1 R:5 H:2 ($930/$1000, draft)",
+      "runtime_ms": {
+        "init_cpu": 19.81,
+        "decide_cpu_total": 553.46,
+        "average_tick_wall": 2.307,
+        "max_tick_wall": 8.303
+      },
+      "checks": {
+        "metrics": true,
+        "timing": true,
+        "determinism": true,
+        "crash_free": true,
+        "nfz_free": true,
+        "invalid_action_free": true
+      },
+      "failures": [],
+      "phase2_baseline_score": 510.34,
+      "score_delta_vs_phase2": 55.95
+    },
+    {
+      "scenario_id": "pub_02_gale_corridor",
+      "status": "passed",
+      "score": {
+        "total": 577.18,
+        "delivery_value": 227.9,
+        "ontime_sla": 118.7,
+        "energy_efficiency": 92.5,
+        "fleet_safety": 125.0,
+        "early_bonus": 13.1
+      },
+      "operations": {
+        "delivered": 94,
+        "total_orders": 155,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:2 R:4 H:3 ($1050/$1050, draft)",
+      "runtime_ms": {
+        "init_cpu": 31.53,
+        "decide_cpu_total": 1237.73,
+        "average_tick_wall": 5.152,
+        "max_tick_wall": 21.546
+      },
+      "checks": {
+        "metrics": true,
+        "timing": true,
+        "determinism": true,
+        "crash_free": true,
+        "nfz_free": true,
+        "invalid_action_free": true
+      },
+      "failures": [],
+      "phase2_baseline_score": 537.11,
+      "score_delta_vs_phase2": 40.07
+    },
+    {
+      "scenario_id": "pub_03_cold_chain_surge",
+      "status": "passed",
+      "score": {
+        "total": 556.58,
+        "delivery_value": 218.3,
+        "ontime_sla": 110.5,
+        "energy_efficiency": 91.8,
+        "fleet_safety": 125.0,
+        "early_bonus": 11.0
+      },
+      "operations": {
+        "delivered": 97,
+        "total_orders": 160,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:3 R:4 H:2 ($980/$1000, draft)",
+      "runtime_ms": {
+        "init_cpu": 25.09,
+        "decide_cpu_total": 648.76,
+        "average_tick_wall": 2.696,
+        "max_tick_wall": 16.78
+      },
+      "checks": {
+        "metrics": true,
+        "timing": true,
+        "determinism": true,
+        "crash_free": true,
+        "nfz_free": true,
+        "invalid_action_free": true
+      },
+      "failures": [],
+      "phase2_baseline_score": 558.41,
+      "score_delta_vs_phase2": -1.83
+    },
+    {
+      "scenario_id": "pub_04_frontier_relay",
+      "status": "passed",
+      "score": {
+        "total": 504.36,
+        "delivery_value": 181.2,
+        "ontime_sla": 92.0,
+        "energy_efficiency": 94.7,
+        "fleet_safety": 125.0,
+        "early_bonus": 11.5
+      },
+      "operations": {
+        "delivered": 61,
+        "total_orders": 145,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:2 R:3 H:4 ($1090/$1100, draft)",
+      "runtime_ms": {
+        "init_cpu": 32.11,
+        "decide_cpu_total": 1309.39,
+        "average_tick_wall": 5.452,
+        "max_tick_wall": 47.112
+      },
+      "checks": {
+        "metrics": true,
+        "timing": true,
+        "determinism": true,
+        "crash_free": true,
+        "nfz_free": true,
+        "invalid_action_free": true
+      },
+      "failures": [],
+      "phase2_baseline_score": 467.6,
+      "score_delta_vs_phase2": 36.76
+    }
+  ],
+  "weakest_map_replay": {
+    "valid": true,
+    "scenario_id": "pub_04_frontier_relay",
+    "exit_code": 0,
+    "file_size_bytes": 2867571,
+    "frame_count": 240
+  },
+  "measurement_context": "Local consolidated Phase 4 acceptance on the exact integrated controller and test files in this commit."
+}

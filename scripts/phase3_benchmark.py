@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -66,9 +67,10 @@ def parse_results(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
         "ast_security": "[PASS] AST security & import check passed." in output,
         "sandbox_load": "[PASS] SkyFleetController loaded in sandbox successfully." in output,
     }
+    matches = list(BLOCK_RE.finditer(output))
     blocks = {
         Path(match.group("file")).stem: match.group("body")
-        for match in BLOCK_RE.finditer(output)
+        for match in matches
     }
     rows: list[dict[str, Any]] = []
 
@@ -133,19 +135,20 @@ def parse_results(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
             "failures": failures,
         })
 
-    global_checks["four_public_maps"] = len(blocks) == 4 and set(blocks) == set(EXPECTED)
+    global_checks["four_public_maps"] = len(matches) == len(EXPECTED) and set(blocks) == set(EXPECTED)
     return rows, global_checks
 
 
-def validate_replay(data: Any, expected_scenario: str) -> None:
+def validate_replay(data: Any, expected_scenario: str, expected_score: float) -> None:
     if not isinstance(data, dict):
         raise ValueError("Replay root must be a JSON object.")
     if data.get("scenario_id") != expected_scenario:
         raise ValueError(f"Expected replay for {expected_scenario}.")
     max_ticks = data.get("max_ticks")
     frames = data.get("frames")
-    if type(max_ticks) is not int or not isinstance(frames, list) or len(frames) != max_ticks:
-        raise ValueError("Replay must contain exactly max_ticks frames.")
+    if (type(max_ticks) is not int or max_ticks != 240
+            or not isinstance(frames, list) or len(frames) != 240):
+        raise ValueError("Replay must contain exactly 240 frames.")
     for tick, frame in enumerate(frames):
         if not isinstance(frame, dict) or type(frame.get("tick")) is not int or frame["tick"] != tick:
             raise ValueError(f"Replay frame {tick} is missing or out of order.")
@@ -156,6 +159,9 @@ def validate_replay(data: Any, expected_scenario: str) -> None:
         raise ValueError("Replay events must be a list.")
     if not isinstance(data.get("final_score"), dict):
         raise ValueError("Replay final_score must be an object.")
+    score = data["final_score"].get("total_score")
+    if type(score) not in (int, float) or score != expected_score:
+        raise ValueError(f"Expected replay score {expected_score}, got {score!r}.")
 
 
 def main() -> int:
@@ -163,17 +169,36 @@ def main() -> int:
     if not PHASE2_PATH.is_file():
         raise RuntimeError(f"Phase 2 reference results not found: {PHASE2_PATH}")
     phase2 = json.loads(PHASE2_PATH.read_text(encoding="utf-8"))
-    phase2_scores = {
-        row["scenario_id"]: float(row["score"])
-        for row in phase2["scenario_results"]
-    }
-    phase2_aggregate = float(phase2["phase1_comparison"]["phase2_aggregate"])
+    # Reject duplicates before indexing. A missing comparison must never
+    # silently disable the per-map regression limit.
+    if not isinstance(phase2, dict):
+        phase2 = {}
+    reference = phase2.get("scenario_results")
+    if not isinstance(reference, list):
+        reference = []
+    phase2_scores = {}
+    for item in reference:
+        if not isinstance(item, dict) or item.get("scenario_id") not in EXPECTED:
+            continue
+        score = item.get("score")
+        if type(score) in (float, int) and math.isfinite(score):
+            phase2_scores[item["scenario_id"]] = score
+    comparison = phase2.get("phase1_comparison")
+    phase2_aggregate = comparison.get("phase2_aggregate") if isinstance(comparison, dict) else None
+    baseline_ok = (
+        len(reference) == len(EXPECTED) == len(phase2_scores)
+        and type(phase2_aggregate) in (float, int) and math.isfinite(phase2_aggregate)
+    )
+    if not baseline_ok:
+        phase2_aggregate = None
+        print("[FAIL] Expected exactly one Phase 2 score per public map and a finite aggregate.")
 
     output, exit_code = run_command(
         [sys.executable, str(ROOT / "run.py"), "--check", "--all"],
         ARTIFACT_DIR / "phase3-preflight.log",
     )
     rows, global_checks = parse_results(output)
+    global_checks["phase2_reference"] = baseline_ok
 
     for row in rows:
         baseline = phase2_scores.get(row["scenario_id"])
@@ -200,6 +225,7 @@ def main() -> int:
         scenario_id = weakest["scenario_id"]
         replay_status["scenario_id"] = scenario_id
         replay_path = ARTIFACT_DIR / "weakest-map-replay.json"
+        replay_path.unlink(missing_ok=True)
         _, replay_code = run_command(
             [
                 sys.executable, str(ROOT / "run.py"),
@@ -214,13 +240,14 @@ def main() -> int:
         if replay_code == 0 and replay_path.is_file() and replay_path.stat().st_size > 0:
             try:
                 replay_data = json.loads(replay_path.read_text(encoding="utf-8"))
-                validate_replay(replay_data, scenario_id)
+                validate_replay(replay_data, scenario_id, weakest["score"]["total"])
                 replay_status["valid"] = True
                 replay_status["frame_count"] = len(replay_data["frames"])
             except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
                 replay_status["error"] = str(exc)
 
-    score_guard = complete and aggregate is not None and aggregate >= phase2_aggregate - 10.0
+    delta = round(aggregate - phase2_aggregate, 4) if complete and baseline_ok else None
+    score_guard = delta is not None and delta >= -10.0
     for row in rows:
         if row["score_delta_vs_phase2"] is not None and row["score_delta_vs_phase2"] < -15.0:
             score_guard = False
@@ -251,7 +278,7 @@ def main() -> int:
             "average_score": round(average, 4) if average is not None else None,
             "minimum_score": round(minimum, 4) if minimum is not None else None,
             "final_score": round(aggregate, 4) if aggregate is not None else None,
-            "delta_vs_phase2": round(aggregate - phase2_aggregate, 4) if aggregate is not None else None,
+            "delta_vs_phase2": delta,
             "score_guard": score_guard,
             "guard_policy": "aggregate may not regress by more than 10 points; no map may regress by more than 15 points",
         },
@@ -262,6 +289,7 @@ def main() -> int:
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
 
+    reference_label = f"{phase2_aggregate:.2f}" if baseline_ok else "invalid"
     lines = [
         "# Phase 3 — Safe Routing, Battery and Charging",
         "",
@@ -284,11 +312,11 @@ def main() -> int:
         )
     lines.extend([
         "",
-        f"- Phase 2 aggregate: **{phase2_aggregate:.2f}**",
+        f"- Phase 2 aggregate: **{reference_label}**",
         f"- Phase 3 average: **{average:.2f}**" if average is not None else "- Phase 3 average: —",
         f"- Phase 3 minimum: **{minimum:.2f}**" if minimum is not None else "- Phase 3 minimum: —",
         f"- Phase 3 aggregate: **{aggregate:.2f}**" if aggregate is not None else "- Phase 3 aggregate: —",
-        f"- Aggregate change: **{aggregate - phase2_aggregate:+.2f}**" if aggregate is not None else "- Aggregate change: —",
+        f"- Aggregate change: **{delta:+.2f}**" if delta is not None else "- Aggregate change: —",
         "",
         "## Validation",
         "",
@@ -306,7 +334,7 @@ def main() -> int:
 
     print("\nPHASE 3 SUMMARY")
     print(f"Status: {report['status'].upper()}")
-    print(f"Phase 2 aggregate: {phase2_aggregate:.2f}")
+    print(f"Phase 2 aggregate: {reference_label}")
     print(f"Phase 3 aggregate: {aggregate}")
     print(f"Evidence: {ARTIFACT_DIR}")
     if not passed:

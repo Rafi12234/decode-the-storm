@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one consolidated Phase 4 acceptance: focused tests plus one four-map benchmark."""
+"""Run the consolidated Phase 1–4 suite and one four-map benchmark."""
 
 from __future__ import annotations
 
@@ -14,39 +14,21 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 TEST_DIR = ROOT / "tests"
 ARTIFACT_DIR = ROOT / "phase4-artifacts"
-EXCLUDED_TEST = "test_every_tick_has_unique_claims_valid_actions_and_safe_fleet"
-
-
-def flatten(suite):
-    for item in suite:
-        if isinstance(item, unittest.TestSuite):
-            yield from flatten(item)
-        else:
-            yield item
-
-
 def run_focused_tests():
-    sys.path.insert(0, str(TEST_DIR))
-    loader = unittest.TestLoader()
-    suite = unittest.TestSuite()
-    for module_name in ("test_phase2", "test_phase3", "test_phase4"):
-        loaded = loader.loadTestsFromName(module_name)
-        for test in flatten(loaded):
-            if EXCLUDED_TEST not in test.id():
-                suite.addTest(test)
+    # Discover all audit suites, including wind, dense-map and benchmark tests.
+    suite = unittest.defaultTestLoader.discover(str(TEST_DIR))
     return unittest.TextTestRunner(verbosity=2).run(suite)
 
 
 def main() -> int:
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    print("PHASE 4 ACCEPTANCE: focused Phase 2/3/4 tests", flush=True)
+    print("PHASE 4 ACCEPTANCE: full Phase 1–4 tests", flush=True)
     tests = run_focused_tests()
     test_summary = {
         "run": tests.testsRun,
         "failures": len(tests.failures),
         "errors": len(tests.errors),
         "successful": tests.wasSuccessful(),
-        "excluded_duplicate_full_map_test": EXCLUDED_TEST,
     }
     if not tests.wasSuccessful():
         report = {
@@ -54,7 +36,7 @@ def main() -> int:
             "status": "failed",
             "generated_at_utc": datetime.now(timezone.utc).isoformat(),
             "unit_tests": test_summary,
-            "reason": "Focused regression tests failed; four-map benchmark was not started.",
+            "reason": "Regression tests failed; four-map benchmark was not started.",
         }
         (ARTIFACT_DIR / "phase4-results.json").write_text(
             json.dumps(report, indent=2) + "\n", encoding="utf-8"
@@ -114,7 +96,7 @@ def main() -> int:
         "# Phase 4 — High-value operations and fleet coordination",
         "",
         f"- Status: **{report['status'].upper()}**",
-        f"- Focused tests: **{tests.testsRun} passed**",
+        f"- Tests: **{tests.testsRun} passed**",
         f"- Four-map benchmark: **{benchmark.get('status', 'missing')}**",
         "",
         "| Map | Recon scans | Recon zones | Recon gate |",
@@ -127,7 +109,7 @@ def main() -> int:
         )
     lines.extend([
         "",
-        "Batching, relay ordering, freshness continuity and recon dispatch are covered by focused Phase 4 unit tests.",
+        "Batching, relay ordering, freshness continuity and recon dispatch are covered by Phase 4 unit tests.",
         "The consolidated public benchmark checks AST security, sandbox loading, runtime, deterministic execution, crashes, NFZ violations, invalid actions, Phase 2 score regression and a full weakest-map replay.",
         "",
     ])
@@ -135,7 +117,7 @@ def main() -> int:
 
     print("\nPHASE 4 SUMMARY")
     print(f"Status: {report['status'].upper()}")
-    print(f"Focused tests: {tests.testsRun}")
+    print(f"Tests: {tests.testsRun}")
     print(f"Recon coverage: {'PASS' if recon_passed else 'FAIL'}")
     print(f"Evidence: {ARTIFACT_DIR}")
     if not passed:

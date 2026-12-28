@@ -312,14 +312,24 @@ class PublicMapTests(unittest.TestCase):
                 bot = SkyFleetController(engine.get_init_config())
                 loaded, delivered = set(), set()
                 for tick in range(240):
+                    before = engine.get_observation()
                     actions = advance(engine, bot)
                     self.assertIs(type(actions), list)
                     ids = [a["drone_id"] for a in actions]
                     self.assertEqual(len(ids), len(set(ids)), tick)
                     claims = list(bot.assignments.values())
+                    claims.extend(oid for sequence in bot.batch_assignments.values() for oid in sequence)
+                    weights = {o["id"]: o["weight"] for o in before["orders"]}
+                    capacities = {d["id"]: d["max_payload"] for d in before["drones"]}
                     for action in actions:
                         if action["type"] == "LOAD":
-                            self.assertEqual(len(action["order_ids"]), 1)
+                            # Phase 4 permits two-order batches and same-tick relays.
+                            # Both parcels must be distinct and fit the drone's capacity.
+                            self.assertIn(len(action["order_ids"]), (1, 2))
+                            self.assertLessEqual(
+                                sum(weights[oid] for oid in action["order_ids"]),
+                                capacities[action["drone_id"]] + 1e-6,
+                            )
                             claims.extend(action["order_ids"])
                             loaded.update(action["order_ids"])
                         elif action["type"] == "DELIVER":
