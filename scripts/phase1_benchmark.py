@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the complete Phase 1 baseline once and preserve reproducible evidence.
 
-This script is development tooling only. It does not change the submitted bot,
+Development tooling only: this script does not change the submitted bot,
 the engine, or the public scenarios.
 """
 
@@ -47,8 +47,8 @@ TIMING_RE = re.compile(
 )
 
 
-def run_command(command: list[str], log_path: Path) -> str:
-    """Run one stage, preserve its complete output, and echo it to the CI log."""
+def run_command(command: list[str], log_path: Path) -> tuple[str, int]:
+    """Run a stage and preserve its complete output, even when it fails."""
     result = subprocess.run(
         command,
         cwd=ROOT,
@@ -62,165 +62,251 @@ def run_command(command: list[str], log_path: Path) -> str:
     output = result.stdout or ""
     log_path.write_text(output, encoding="utf-8")
     print(output, end="" if output.endswith("\n") or not output else "\n", flush=True)
-    if result.returncode != 0:
-        raise SystemExit(result.returncode)
-    return output
+    return output, result.returncode
 
 
-def parse_baseline(output: str) -> list[dict[str, Any]]:
-    """Extract one scored, timed, deterministic result per public scenario."""
-    if "[PASS] AST security & import check passed." not in output:
-        raise RuntimeError("AST security validation did not report PASS.")
-    if "[PASS] SkyFleetController loaded in sandbox successfully." not in output:
-        raise RuntimeError("Sandbox controller loading did not report PASS.")
-    if output.count("[PASS] 100% deterministic across repeated runs.") != 4:
-        raise RuntimeError("Expected four deterministic repeated-run checks to pass.")
+def parse_baseline(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
+    """Extract complete or partial per-map results without hiding failures."""
+    global_checks = {
+        "security": "[PASS] AST security & import check passed." in output,
+        "sandbox_load": "[PASS] SkyFleetController loaded in sandbox successfully." in output,
+    }
+    blocks = {
+        Path(match.group("file")).stem: match.group("body")
+        for match in BLOCK_RE.finditer(output)
+    }
 
     rows: list[dict[str, Any]] = []
-    for match in BLOCK_RE.finditer(output):
-        scenario_id = Path(match.group("file")).stem
-        body = match.group("body")
+    for scenario_id in EXPECTED_SCENARIOS:
+        body = blocks.get(scenario_id)
+        failures: list[str] = []
+        if body is None:
+            failures.append("Scenario did not run; no runner output block was found.")
+            body = ""
+
         score = SCORE_RE.search(body)
         ops = OPS_RE.search(body)
         timing = TIMING_RE.search(body)
         fleet = re.search(r"^\s*Fleet: (.+)$", body, re.MULTILINE)
+        deterministic = "[PASS] 100% deterministic across repeated runs." in body
+        timing_ok = timing is not None and "[FAIL] Timing" not in body
+        metrics_ok = score is not None and ops is not None and fleet is not None
 
-        if not score or not ops or not timing or not fleet:
-            raise RuntimeError(
-                f"Incomplete benchmark metrics for {scenario_id}; "
-                "the runner output format may have changed."
-            )
+        failures.extend(
+            line.strip() for line in body.splitlines() if "[FAIL]" in line
+        )
+        if not metrics_ok and body:
+            failures.append("One or more score, operations, or fleet metrics are missing.")
+        if not timing_ok and body and not any("Timing" in item for item in failures):
+            failures.append("Timing validation did not report PASS.")
+        if not deterministic and body:
+            failures.append("Repeated-run determinism validation did not report PASS.")
+        if not global_checks["security"]:
+            failures.append("Global AST security validation did not report PASS.")
+        if not global_checks["sandbox_load"]:
+            failures.append("Global sandbox controller loading did not report PASS.")
+
+        score_data = None
+        if score:
+            score_data = {
+                "total": float(score.group("total")),
+                "delivery_value": float(score.group("value")),
+                "ontime_sla": float(score.group("sla")),
+                "energy_efficiency": float(score.group("eff")),
+                "fleet_safety": float(score.group("safe")),
+                "early_bonus": float(score.group("early")),
+            }
+
+        operations = None
+        if ops:
+            operations = {
+                "delivered_orders": int(ops.group("delivered")),
+                "total_orders": int(ops.group(2)),
+                "recon_scanned": int(ops.group("recon")),
+                "recon_total": int(ops.group(4)),
+                "crashes": int(ops.group("crashes")),
+                "nfz_violations": int(ops.group("nfz")),
+                "invalid_actions": int(ops.group("invalid")),
+            }
+
+        runtime = None
+        if timing:
+            runtime = {
+                "init_cpu": float(timing.group("init")),
+                "decide_cpu_total": float(timing.group("cpu")),
+                "average_tick_wall": float(timing.group("avg")),
+                "max_tick_wall": float(timing.group("max")),
+            }
+
+        checks = {
+            "security": global_checks["security"],
+            "sandbox_load": global_checks["sandbox_load"],
+            "metrics": metrics_ok,
+            "timing": timing_ok,
+            "determinism": deterministic,
+        }
+        status = "passed" if all(checks.values()) else "failed"
 
         rows.append(
             {
                 "scenario_id": scenario_id,
-                "score": float(score.group("total")),
-                "components": {
-                    "delivery_value": float(score.group("value")),
-                    "ontime_sla": float(score.group("sla")),
-                    "energy_efficiency": float(score.group("eff")),
-                    "fleet_safety": float(score.group("safe")),
-                    "early_bonus": float(score.group("early")),
-                },
-                "operations": {
-                    "delivered_orders": int(ops.group("delivered")),
-                    "total_orders": int(ops.group(2)),
-                    "recon_scanned": int(ops.group("recon")),
-                    "recon_total": int(ops.group(4)),
-                    "crashes": int(ops.group("crashes")),
-                    "nfz_violations": int(ops.group("nfz")),
-                    "invalid_actions": int(ops.group("invalid")),
-                },
-                "fleet": fleet.group(1).strip(),
-                "runtime_ms": {
-                    "init_cpu": float(timing.group("init")),
-                    "decide_cpu_total": float(timing.group("cpu")),
-                    "average_tick_wall": float(timing.group("avg")),
-                    "max_tick_wall": float(timing.group("max")),
-                },
-                "checks": {
-                    "security": True,
-                    "sandbox_load": True,
-                    "timing": True,
-                    "determinism": True,
-                },
+                "status": status,
+                "score": score_data,
+                "operations": operations,
+                "fleet": fleet.group(1).strip() if fleet else None,
+                "runtime_ms": runtime,
+                "checks": checks,
+                "failures": failures,
             }
         )
 
-    actual = {row["scenario_id"] for row in rows}
-    if actual != set(EXPECTED_SCENARIOS) or len(rows) != 4:
-        raise RuntimeError(
-            "Expected exactly the four public scenarios. "
-            f"Found: {sorted(actual)}"
-        )
-    return sorted(rows, key=lambda row: EXPECTED_SCENARIOS.index(row["scenario_id"]))
+    return rows, global_checks
 
 
-def write_reports(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    scores = [row["score"] for row in rows]
-    average = sum(scores) / len(scores)
-    minimum = min(scores)
-    aggregate = 0.70 * average + 0.30 * minimum
+def write_reports(
+    rows: list[dict[str, Any]],
+    global_checks: dict[str, bool],
+    preflight_exit_code: int,
+    replay_status: dict[str, Any],
+) -> dict[str, Any]:
+    available_scores = [
+        row["score"]["total"] for row in rows if row["score"] is not None
+    ]
+    complete_scores = len(available_scores) == len(EXPECTED_SCENARIOS)
+    average = sum(available_scores) / len(available_scores) if available_scores else None
+    minimum = min(available_scores) if available_scores else None
+    aggregate = (
+        0.70 * average + 0.30 * minimum
+        if complete_scores and average is not None and minimum is not None
+        else None
+    )
+    all_passed = (
+        preflight_exit_code == 0
+        and all(global_checks.values())
+        and all(row["status"] == "passed" for row in rows)
+        and replay_status.get("valid") is True
+    )
 
     report: dict[str, Any] = {
         "phase": 1,
+        "status": "passed" if all_passed else "failed",
         "baseline_controller": "bot.py (untouched starter)",
         "engine_version": "2.1.0",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": os.environ.get("GITHUB_SHA", "local"),
         "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+        "preflight_exit_code": preflight_exit_code,
+        "global_checks": global_checks,
         "scenario_results": rows,
         "public_aggregate": {
+            "complete": complete_scores,
             "formula": "0.70 * average + 0.30 * minimum",
-            "average_score": round(average, 4),
-            "minimum_score": round(minimum, 4),
-            "final_score": round(aggregate, 4),
+            "average_score": round(average, 4) if average is not None else None,
+            "minimum_score": round(minimum, 4) if minimum is not None else None,
+            "final_score": round(aggregate, 4) if aggregate is not None else None,
         },
+        "replay": replay_status,
     }
 
-    json_path = OUTPUT_DIR / "phase1-baseline.json"
-    json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (OUTPUT_DIR / "phase1-baseline.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+
+    def show(value: Any, digits: int = 1) -> str:
+        return "—" if value is None else f"{value:.{digits}f}"
 
     table = [
-        "| Scenario | Total | Delivery | SLA | Efficiency | Safety | Early | Delivered | Recon | Crashes | NFZ | Invalid | Decide CPU ms |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Scenario | Status | Total | Delivery | SLA | Efficiency | Safety | Early | Delivered | Recon | Crashes | NFZ | Invalid | Decide CPU ms |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in rows:
-        c = row["components"]
-        o = row["operations"]
-        t = row["runtime_ms"]
+        s = row["score"] or {}
+        o = row["operations"] or {}
+        t = row["runtime_ms"] or {}
+        delivered = (
+            f"{o['delivered_orders']}/{o['total_orders']}"
+            if "delivered_orders" in o else "—"
+        )
+        recon = (
+            f"{o['recon_scanned']}/{o['recon_total']}"
+            if "recon_scanned" in o else "—"
+        )
         table.append(
-            f"| {row['scenario_id']} | {row['score']:.2f} | "
-            f"{c['delivery_value']:.1f} | {c['ontime_sla']:.1f} | "
-            f"{c['energy_efficiency']:.1f} | {c['fleet_safety']:.1f} | "
-            f"+{c['early_bonus']:.1f} | "
-            f"{o['delivered_orders']}/{o['total_orders']} | "
-            f"{o['recon_scanned']}/{o['recon_total']} | "
-            f"{o['crashes']} | {o['nfz_violations']} | "
-            f"{o['invalid_actions']} | {t['decide_cpu_total']:.1f} |"
+            f"| {row['scenario_id']} | {row['status']} | "
+            f"{show(s.get('total'), 2)} | {show(s.get('delivery_value'))} | "
+            f"{show(s.get('ontime_sla'))} | {show(s.get('energy_efficiency'))} | "
+            f"{show(s.get('fleet_safety'))} | {show(s.get('early_bonus'))} | "
+            f"{delivered} | {recon} | {o.get('crashes', '—')} | "
+            f"{o.get('nfz_violations', '—')} | {o.get('invalid_actions', '—')} | "
+            f"{show(t.get('decide_cpu_total'))} |"
         )
 
-    markdown = "\n".join(
+    markdown_lines = [
+        "# Phase 1 — Measured Starter Baseline",
+        "",
+        f"- Status: **{report['status'].upper()}**",
+        f"- Engine: Decode the Storm {report['engine_version']}",
+        "- Controller: unchanged starter bot.py",
+        f"- Commit: {report['git_commit']}",
+        f"- Generated: {report['generated_at_utc']}",
+        "",
+        *table,
+        "",
+        f"- Average score: **{show(average, 2)}**",
+        f"- Minimum score: **{show(minimum, 2)}**",
+        f"- Public aggregate (70% average + 30% minimum): **{show(aggregate, 2)}**",
+        "",
+        f"- AST security: **{'PASS' if global_checks['security'] else 'FAIL'}**",
+        f"- Sandbox load: **{'PASS' if global_checks['sandbox_load'] else 'FAIL'}**",
+        f"- Cold Chain replay JSON: **{'VALID' if replay_status.get('valid') else 'MISSING/INVALID'}**",
+        "",
+        "Per-map failures:",
+    ]
+    for row in rows:
+        if row["failures"]:
+            markdown_lines.append(f"- {row['scenario_id']}: " + " ".join(row["failures"]))
+    if all_passed:
+        markdown_lines.extend(
+            [
+                "",
+                "All four maps passed AST security, sandbox loading, fleet, timing, and repeated-run determinism checks.",
+            ]
+        )
+    else:
+        markdown_lines.extend(
+            [
+                "",
+                "The baseline is incomplete or one or more checks failed. Review phase1-preflight.log and phase1-replay-run.log before proceeding.",
+            ]
+        )
+    markdown_lines.extend(
         [
-            "# Phase 1 — Measured Starter Baseline",
-            "",
-            f"- Engine: Decode the Storm {report['engine_version']}",
-            "- Controller: unchanged starter bot.py",
-            f"- Commit: {report['git_commit']}",
-            f"- Generated: {report['generated_at_utc']}",
-            "",
-            *table,
-            "",
-            f"- Average score: **{average:.2f}**",
-            f"- Minimum score: **{minimum:.2f}**",
-            f"- Public aggregate (70% average + 30% minimum): **{aggregate:.2f}**",
-            "",
-            "All four maps passed AST security, sandbox loading, runtime, and repeated-run determinism checks.",
             "",
             "See phase1-preflight.log for full runner output and phase1-replay-run.log plus cold-chain-surge-replay.json for replay evidence.",
             "",
         ]
     )
-    (OUTPUT_DIR / "phase1-baseline.md").write_text(markdown, encoding="utf-8")
+    (OUTPUT_DIR / "phase1-baseline.md").write_text(
+        "\n".join(markdown_lines), encoding="utf-8"
+    )
     return report
 
 
 def main() -> int:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # One authoritative suite: each map is run twice by --check to verify
-    # determinism; the first run also supplies the score and runtime baseline.
-    preflight = run_command(
+    # One authoritative suite: --check repeats each scenario only to verify
+    # determinism; its first run also supplies the score and runtime baseline.
+    preflight, preflight_code = run_command(
         [sys.executable, str(ROOT / "run.py"), "--check", "--all"],
         OUTPUT_DIR / "phase1-preflight.log",
     )
-    rows = parse_baseline(preflight)
-    report = write_reports(rows)
+    rows, global_checks = parse_baseline(preflight)
 
-    # One replay artifact is retained for visual review; this is evidence
-    # capture, not a second full-suite benchmark.
+    # Capture one representative replay for visual review, not a second
+    # four-map benchmark. Preserve the replay command's output even on failure.
     replay_path = OUTPUT_DIR / "cold-chain-surge-replay.json"
-    run_command(
+    _, replay_code = run_command(
         [
             sys.executable,
             str(ROOT / "run.py"),
@@ -232,19 +318,31 @@ def main() -> int:
         ],
         OUTPUT_DIR / "phase1-replay-run.log",
     )
-    if not replay_path.is_file() or replay_path.stat().st_size == 0:
-        raise RuntimeError("Cold Chain replay was not created.")
 
-    # Validate the replay is parseable JSON before publishing the artifact.
-    replay = json.loads(replay_path.read_text(encoding="utf-8"))
-    if not isinstance(replay, dict) or not replay:
-        raise RuntimeError("Cold Chain replay JSON is empty or malformed.")
+    replay_status: dict[str, Any] = {
+        "scenario_id": "pub_03_cold_chain_surge",
+        "command_exit_code": replay_code,
+        "valid": False,
+        "file_size_bytes": replay_path.stat().st_size if replay_path.is_file() else 0,
+    }
+    if replay_code == 0 and replay_path.is_file() and replay_path.stat().st_size > 0:
+        try:
+            replay_data = json.loads(replay_path.read_text(encoding="utf-8"))
+            replay_status["valid"] = isinstance(replay_data, dict) and bool(replay_data)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            replay_status["error"] = str(exc)
+
+    report = write_reports(rows, global_checks, preflight_code, replay_status)
 
     print("\nPHASE 1 BENCHMARK SUMMARY")
-    print(f"Public average: {report['public_aggregate']['average_score']:.2f}")
-    print(f"Public minimum: {report['public_aggregate']['minimum_score']:.2f}")
-    print(f"Public aggregate: {report['public_aggregate']['final_score']:.2f}")
+    print(f"Status: {report['status'].upper()}")
+    print(f"Public average: {report['public_aggregate']['average_score']}")
+    print(f"Public minimum: {report['public_aggregate']['minimum_score']}")
+    print(f"Public aggregate: {report['public_aggregate']['final_score']}")
     print(f"Evidence directory: {OUTPUT_DIR}")
+    if report["status"] != "passed":
+        print("[RESULT] Phase 1 has failures; inspect the preserved evidence.")
+        return 1
     print("[RESULT] Phase 1 benchmark and replay evidence completed.")
     return 0
 
