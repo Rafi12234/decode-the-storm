@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "phase": 2,
+  "status": "passed",
+  "engine_version": "2.1.0",
+  "controller_commit": "86acc09d2e8c37756c843aca44cbe92421123af4",
+  "measurement": {
+    "workflow": "Decode the Storm - Phase 2 Regression",
+    "workflow_run_number": 2,
+    "workflow_run_id": 52299485287,
+    "workflow_run_url": "https://github.com/Rafi12234/decode-the-storm/actions/runs/52299485287",
+    "artifact_id": 18051767903,
+    "measured_at_utc": "2026-12-28T12:56:15Z"
+  },
+  "global_checks": {
+    "ast_security": true,
+    "sandbox_load": true,
+    "all_four_public_maps": true,
+    "deterministic_repeated_runs": true,
+    "timing_limits": true,
+    "crash_free": true,
+    "nfz_violation_free": true,
+    "invalid_action_free": true,
+    "weakest_map_replay_valid": true
+  },
+  "phase1_comparison": {
+    "baseline_aggregate": 151.5072,
+    "phase2_average": 518.365,
+    "phase2_minimum": 467.60,
+    "phase2_aggregate": 503.1355,
+    "aggregate_improvement": 351.6283,
+    "aggregate_improvement_percent": 232.1
+  },
+  "scenario_results": [
+    {
+      "scenario_id": "pub_01_valley_ops",
+      "score": 510.34,
+      "phase1_score": 200.95,
+      "score_delta": 309.39,
+      "components": {
+        "delivery_value": 189.2,
+        "ontime_sla": 94.1,
+        "energy_efficiency": 94.1,
+        "fleet_safety": 125.0,
+        "early_bonus": 8.0
+      },
+      "operations": {
+        "delivered_orders": 74,
+        "total_orders": 145,
+        "recon_scanned": 0,
+        "recon_total": 0,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": {
+        "scout": 1,
+        "runner": 5,
+        "heavy": 2,
+        "cost": 930,
+        "budget": 1000
+      },
+      "runtime_ms": {
+        "init_cpu": 3.66,
+        "decide_cpu_total": 250.95,
+        "average_tick_wall": 1.045,
+        "max_tick_wall": 2.964
+      }
+    },
+    {
+      "scenario_id": "pub_02_gale_corridor",
+      "score": 537.11,
+      "phase1_score": 176.90,
+      "score_delta": 360.21,
+      "components": {
+        "delivery_value": 204.1,
+        "ontime_sla": 104.3,
+        "energy_efficiency": 91.5,
+        "fleet_safety": 125.0,
+        "early_bonus": 12.3
+      },
+      "operations": {
+        "delivered_orders": 92,
+        "total_orders": 155,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": {
+        "scout": 2,
+        "runner": 4,
+        "heavy": 3,
+        "cost": 1050,
+        "budget": 1050
+      },
+      "runtime_ms": {
+        "init_cpu": 4.05,
+        "decide_cpu_total": 261.41,
+        "average_tick_wall": 1.088,
+        "max_tick_wall": 3.246
+      }
+    },
+    {
+      "scenario_id": "pub_03_cold_chain_surge",
+      "score": 558.41,
+      "phase1_score": 215.88,
+      "score_delta": 342.53,
+      "components": {
+        "delivery_value": 219.6,
+        "ontime_sla": 110.4,
+        "energy_efficiency": 92.3,
+        "fleet_safety": 125.0,
+        "early_bonus": 11.2
+      },
+      "operations": {
+        "delivered_orders": 95,
+        "total_orders": 160,
+        "recon_scanned": 0,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": {
+        "scout": 3,
+        "runner": 4,
+        "heavy": 2,
+        "cost": 980,
+        "budget": 1000
+      },
+      "runtime_ms": {
+        "init_cpu": 3.78,
+        "decide_cpu_total": 253.08,
+        "average_tick_wall": 1.053,
+        "max_tick_wall": 3.688
+      }
+    },
+    {
+      "scenario_id": "pub_04_frontier_relay",
+      "score": 467.60,
+      "phase1_score": 100.22,
+      "score_delta": 367.38,
+      "components": {
+        "delivery_value": 159.2,
+        "ontime_sla": 81.2,
+        "energy_efficiency": 93.9,
+        "fleet_safety": 125.0,
+        "early_bonus": 8.4
+      },
+      "operations": {
+        "delivered_orders": 53,
+        "total_orders": 145,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": {
+        "scout": 2,
+        "runner": 3,
+        "heavy": 4,
+        "cost": 1090,
+        "budget": 1100
+      },
+      "runtime_ms": {
+        "init_cpu": 3.94,
+        "decide_cpu_total": 366.96,
+        "average_tick_wall": 1.528,
+        "max_tick_wall": 3.234
+      }
+    }
+  ],
+  "known_gaps_for_later_phases": [
+    "Cold Chain Surge reconnaissance zone was not scanned (0/1); Phase 4 adds explicit recon targeting.",
+    "Phase 2 uses conservative direct-leg feasibility rather than full waypoint routing; Phase 3 adds wind/storm/NFZ-aware route planning.",
+    "Only one order is loaded per trip; multi-order batching and relay transfers remain Phase 4."
+  ]
+}
