@@ -1852,7 +1852,7 @@ class SkyFleetController:
                             single_scores.get(str(pair[0]["id"]), 0.0),
                             single_scores.get(str(pair[1]["id"]), 0.0),
                         )
-                        if float(batch_plan["score"]) > individual_best * 1.05:
+                        if float(batch_plan["score"]) > individual_best * 1.02:
                             bids.append((
                                 -float(batch_plan["score"]), drone_id,
                                 tuple(batch_plan["sequence"]), "batch", batch_plan,
