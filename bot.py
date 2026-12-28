@@ -518,6 +518,7 @@ class SkyFleetController:
             return {
                 "blocked": False, "eta": 0, "energy": 0.0, "distance": 0.0,
                 "storm_penalty": 0.0, "forced_nfz": False,
+                "storm_energy_adjusted": False, "forced_nfz_energy_adjusted": False,
             }
 
         spec = self.specs[dclass]
@@ -544,6 +545,7 @@ class SkyFleetController:
                 "blocked": True, "eta": eta, "energy": float("inf"),
                 "distance": full_distance, "storm_penalty": float("inf"),
                 "forced_nfz": False,
+                "storm_energy_adjusted": False, "forced_nfz_energy_adjusted": False,
             }
 
         storm_envelopes = self._storm_envelopes(state, depart_tick, eta)
@@ -580,6 +582,8 @@ class SkyFleetController:
             "distance": full_distance,
             "storm_penalty": storm_penalty,
             "forced_nfz": forced_exit,
+            "storm_energy_adjusted": total_inside > 0.0,
+            "forced_nfz_energy_adjusted": forced_exit,
         }
 
     def _route_energy_multiplier(
@@ -605,9 +609,17 @@ class SkyFleetController:
             if math.hypot(vx_spread, vy_spread) >= 4.0:
                 margin += 0.02
 
-        if any(float(info.get("storm_penalty", 0.0)) > 0.0 for info in route_infos):
+        if any(
+            float(info.get("storm_penalty", 0.0)) > 0.0
+            and not bool(info.get("storm_energy_adjusted", False))
+            for info in route_infos
+        ):
             margin += 0.04
-        if any(bool(info.get("forced_nfz", False)) for info in route_infos):
+        if any(
+            bool(info.get("forced_nfz", False))
+            and not bool(info.get("forced_nfz_energy_adjusted", False))
+            for info in route_infos
+        ):
             margin += 0.04
         return min(1.28, margin)
 

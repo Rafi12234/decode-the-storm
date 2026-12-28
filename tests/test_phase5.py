@@ -138,6 +138,22 @@ class RouteMarginTests(unittest.TestCase):
         )
 
 
+    def test_engine_adjusted_storm_and_nfz_energy_are_not_counted_twice(self):
+        bot = controller()
+        weather = {"wind": {"vx": 0.0, "vy": 0.0}, "wind_forecast": []}
+        self.assertAlmostEqual(
+            bot._route_energy_multiplier(
+                weather, 0, 10,
+                [{
+                    "storm_penalty": 1.0,
+                    "forced_nfz": True,
+                    "storm_energy_adjusted": True,
+                    "forced_nfz_energy_adjusted": True,
+                }],
+            ),
+            1.18,
+        )
+
     def test_route_energy_margin_is_bounded_under_combined_uncertainty(self):
         bot = controller()
         weather = {
