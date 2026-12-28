@@ -222,8 +222,8 @@ class SkyFleetController:
     def _wind_for_tick(self, state: dict, absolute_tick: int) -> dict:
         current = state.get("wind", {"vx": 0.0, "vy": 0.0})
         selected = {"vx": float(current.get("vx", 0.0)), "vy": float(current.get("vy", 0.0))}
-        forecast = sorted(state.get("wind_forecast", []), key=lambda item: int(item.get("tick", 0)))
-        for entry in forecast:
+        # The engine exposes wind forecast entries in tick order.
+        for entry in state.get("wind_forecast", []):
             if int(entry.get("tick", -1)) <= absolute_tick:
                 selected = {
                     "vx": float(entry.get("vx", selected["vx"])),
@@ -234,14 +234,32 @@ class SkyFleetController:
         return selected
 
     def _average_wind(self, state: dict, depart_tick: int, duration: int) -> dict:
-        samples = max(1, min(20, int(duration)))
-        vx = 0.0
-        vy = 0.0
-        for offset in range(samples):
-            wind = self._wind_for_tick(state, depart_tick + offset)
-            vx += wind["vx"]
-            vy += wind["vy"]
-        return {"vx": vx / samples, "vy": vy / samples}
+        # Integrate piecewise-constant forecast intervals instead of sampling
+        # every tick; route graph expansion calls this for many candidate edges.
+        span = max(1, min(20, int(duration)))
+        end_tick = depart_tick + span
+        cursor = depart_tick
+        wind = self._wind_for_tick(state, depart_tick)
+        total_vx = 0.0
+        total_vy = 0.0
+        for entry in state.get("wind_forecast", []):
+            change_tick = int(entry.get("tick", -1))
+            if change_tick <= cursor:
+                continue
+            if change_tick >= end_tick:
+                break
+            elapsed = change_tick - cursor
+            total_vx += wind["vx"] * elapsed
+            total_vy += wind["vy"] * elapsed
+            cursor = change_tick
+            wind = {
+                "vx": float(entry.get("vx", wind["vx"])),
+                "vy": float(entry.get("vy", wind["vy"])),
+            }
+        remaining = end_tick - cursor
+        total_vx += wind["vx"] * remaining
+        total_vy += wind["vy"] * remaining
+        return {"vx": total_vx / span, "vy": total_vy / span}
 
     def _predict_storm_position(
         self, storm: dict, state: dict, absolute_tick: int
@@ -252,10 +270,13 @@ class SkyFleetController:
         y = float(storm.get("y", 0.0))
         vx = float(storm.get("vx", 0.0))
         vy = float(storm.get("vy", 0.0))
-        for offset in range(steps):
-            wind = self._wind_for_tick(state, current_tick + offset)
-            x += vx + self.storm_wind_coupling * wind["vx"]
-            y += vy + self.storm_wind_coupling * wind["vy"]
+        if steps:
+            wind = self._average_wind(state, current_tick, min(20, steps))
+            x += (vx + self.storm_wind_coupling * wind["vx"]) * steps
+            y += (vy + self.storm_wind_coupling * wind["vy"]) * steps
+        # Reflect the linear prediction at map edges, matching the engine's
+        # storm boundary behavior while keeping prediction cost independent of ticks.
+        for _ in range(4):
             if x < 0.0:
                 x = -x
                 vx = abs(vx)
@@ -268,6 +289,8 @@ class SkyFleetController:
             elif y > self.map_size:
                 y = 2.0 * self.map_size - y
                 vy = -abs(vy)
+            if 0.0 <= x <= self.map_size and 0.0 <= y <= self.map_size:
+                break
         return x, y
 
     def _storm_envelopes(self, state: dict, depart_tick: int, duration: int) -> list[dict]:
