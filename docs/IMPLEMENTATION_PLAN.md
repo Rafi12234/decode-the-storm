@@ -77,11 +77,11 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 
 ## Phase 3 — Safe routing, battery and charging (1:35–2:35 | 60 min)
 
-**Status: IN PROGRESS**
+**Status: COMPLETE — VALIDATED**
 
 **Implementation branch:** `phase3/safe-routing-energy`
 
-**Current implementation**
+**Implementation**
 - [x] Deterministic waypoint visibility graph for direct paths blocked by active/warned NFZs.
 - [x] Conservative storm envelopes and detour costs for storm-intersecting routes.
 - [x] ETA estimates using current wind, exposed wind forecast, storm slowdown and NFZ escape slowdown.
@@ -89,20 +89,27 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 - [x] Mission admission checks pickup + loaded delivery + return-to-hub energy before assignment.
 - [x] Return-hub selection considers arrival-time power, blackout forecast and charging-pad pressure.
 - [x] Coordinated CHARGE requests do not exceed the available pad count.
-- [x] Phase 3 unit-test suite and consolidated Phase 2 comparison benchmark added.
-- [ ] Run and pass the full GitHub Actions Phase 3 workflow on all four public maps.
-- [ ] Inspect the weakest-map replay and tune any route/energy regressions.
-- [ ] Confirm zero crashes, zero NFZ violations and zero invalid actions before marking complete.
+- [x] 13 focused Phase 3 unit tests pass.
+- [x] Four-map benchmark and 240-frame weakest-map replay pass.
+
+**Validation evidence**
+- GitHub Actions: [Phase 3 Regression — run 10](https://github.com/Rafi12234/decode-the-storm/actions/runs/52305558590)
+- Phase 2 aggregate: **503.1355**
+- Phase 3 aggregate: **523.9497** (+20.8143)
+- Per-map score deltas: Valley +50.62, Gale +12.52, Cold Chain +3.63, Frontier Relay +19.22.
+- All four maps: **0 crashes, 0 NFZ violations, 0 invalid actions**.
+- AST security, sandbox loading, deterministic repeated runs, timing and full replay validation: PASS.
+- Highest per-scenario decision CPU: **16.34 seconds**, below the 30-second runner limit.
 
 **Design record:** [Phase 3 implementation details](PHASE3_IMPLEMENTATION.md)
 
-**Validation command**
+**Validation commands**
 ```bash
 python -m unittest discover -s tests -p "test_phase3.py" -v
 python scripts/phase3_benchmark.py
 ```
 
-Phase 4 remains out of scope until the Phase 3 workflow and replay checkpoint pass. Recon dispatch, multi-order batching and relay transfers are intentionally deferred to Phase 4.
+Phase 3 is complete. Phase 4 can now begin; reconnaissance dispatch, multi-order batching and relay transfers remain deliberately deferred to that phase.
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 
