@@ -42,6 +42,9 @@ class SkyFleetController:
         self.route_cache: dict[tuple, dict | None] = {}
         self.task_plan_cache: dict[tuple[str, str], dict | None] = {}
         self.planned_hub_arrivals: dict[str, int] = {}
+        self.wind_average_cache: dict[tuple, dict] = {}
+        self.storm_position_cache: dict[tuple, tuple[float, float]] = {}
+        self.storm_envelope_cache: dict[tuple, list[dict]] = {}
 
 
     def select_fleet(self, config: dict) -> list[dict] | None:
@@ -219,6 +222,21 @@ class SkyFleetController:
         t1 = min(1.0, t_center + half_chord / length)
         return max(0.0, (t1 - t0) * length)
 
+    def _wind_signature(self, state: dict) -> tuple:
+        current = state.get("wind", {})
+        return (
+            round(float(current.get("vx", 0.0)), 2),
+            round(float(current.get("vy", 0.0)), 2),
+            tuple(
+                (
+                    int(item.get("tick", 0)),
+                    round(float(item.get("vx", 0.0)), 2),
+                    round(float(item.get("vy", 0.0)), 2),
+                )
+                for item in state.get("wind_forecast", [])
+            ),
+        )
+
     def _wind_for_tick(self, state: dict, absolute_tick: int) -> dict:
         current = state.get("wind", {"vx": 0.0, "vy": 0.0})
         selected = {"vx": float(current.get("vx", 0.0)), "vy": float(current.get("vy", 0.0))}
@@ -237,6 +255,13 @@ class SkyFleetController:
         # Integrate piecewise-constant forecast intervals instead of sampling
         # every tick; route graph expansion calls this for many candidate edges.
         span = max(1, min(20, int(duration)))
+        cache_key = (
+            int(state.get("tick", 0)), int(depart_tick), span,
+            self._wind_signature(state),
+        )
+        cached = self.wind_average_cache.get(cache_key)
+        if cached is not None:
+            return cached
         end_tick = depart_tick + span
         cursor = depart_tick
         wind = self._wind_for_tick(state, depart_tick)
@@ -259,12 +284,23 @@ class SkyFleetController:
         remaining = end_tick - cursor
         total_vx += wind["vx"] * remaining
         total_vy += wind["vy"] * remaining
-        return {"vx": total_vx / span, "vy": total_vy / span}
+        result = {"vx": total_vx / span, "vy": total_vy / span}
+        self.wind_average_cache[cache_key] = result
+        return result
 
     def _predict_storm_position(
         self, storm: dict, state: dict, absolute_tick: int
     ) -> tuple[float, float]:
         current_tick = int(state.get("tick", 0))
+        cache_key = (
+            current_tick, int(absolute_tick), str(storm.get("id", "")),
+            round(float(storm.get("x", 0.0)), 2), round(float(storm.get("y", 0.0)), 2),
+            round(float(storm.get("vx", 0.0)), 2), round(float(storm.get("vy", 0.0)), 2),
+            self._wind_signature(state),
+        )
+        cached = self.storm_position_cache.get(cache_key)
+        if cached is not None:
+            return cached
         steps = max(0, min(40, absolute_tick - current_tick))
         x = float(storm.get("x", 0.0))
         y = float(storm.get("y", 0.0))
@@ -291,9 +327,28 @@ class SkyFleetController:
                 vy = -abs(vy)
             if 0.0 <= x <= self.map_size and 0.0 <= y <= self.map_size:
                 break
-        return x, y
+        result = (x, y)
+        self.storm_position_cache[cache_key] = result
+        return result
 
     def _storm_envelopes(self, state: dict, depart_tick: int, duration: int) -> list[dict]:
+        storm_signature = tuple(
+            (
+                str(storm.get("id", "")), round(float(storm.get("x", 0.0)), 2),
+                round(float(storm.get("y", 0.0)), 2), round(float(storm.get("vx", 0.0)), 2),
+                round(float(storm.get("vy", 0.0)), 2), round(float(storm.get("radius", 0.0)), 2),
+                round(float(storm.get("target_radius", 0.0)), 2),
+                str(storm.get("surge_status", "CALM")),
+            )
+            for storm in state.get("storms", [])
+        )
+        cache_key = (
+            int(state.get("tick", 0)), int(depart_tick), int(duration),
+            self._wind_signature(state), storm_signature,
+        )
+        cached = self.storm_envelope_cache.get(cache_key)
+        if cached is not None:
+            return cached
         envelopes: list[dict] = []
         horizon = max(1, min(20, int(duration)))
         for storm in state.get("storms", []):
@@ -313,6 +368,7 @@ class SkyFleetController:
                 "radius": radius + drift_radius + 10.0,
                 "physical_radius": radius,
             })
+        self.storm_envelope_cache[cache_key] = envelopes
         return envelopes
 
     def _nfz_edge_status(
@@ -940,6 +996,9 @@ class SkyFleetController:
         self.route_cache = {}
         self.task_plan_cache = {}
         self.planned_hub_arrivals = {}
+        self.wind_average_cache = {}
+        self.storm_position_cache = {}
+        self.storm_envelope_cache = {}
 
         actions: list[dict] = []
         drones = state.get("drones", [])
