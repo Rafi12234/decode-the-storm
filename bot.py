@@ -192,8 +192,10 @@ class SkyFleetController:
                 break
             if not added:
                 # Role targets are soft caps. Use spare slots if affordable.
+                # Do not exceed the Scout count justified by concurrent recon windows.
                 extra = next((c for c in fill_order
-                              if total_cost() + int(specs[c]["cost"]) <= budget), None)
+                              if c != "SCOUT"
+                              and total_cost() + int(specs[c]["cost"]) <= budget), None)
                 if extra is None:
                     break
                 caps[extra] += 1
@@ -1256,7 +1258,7 @@ class SkyFleetController:
         )
         energy_factor = 1.0 + estimated_energy / max(1.0, max_battery) * 0.25
         payload_fit = 0.96 + 0.08 * min(1.0, weight / max(1.0, float(drone["max_payload"])))
-        score = reward * late_factor * early_factor * payload_fit
+        score = reward * payload_fit
         score /= travel_ticks * energy_factor
         return {
             "score": score,
