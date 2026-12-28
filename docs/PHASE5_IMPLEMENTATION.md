@@ -47,7 +47,7 @@ The route planner now uses a bounded adaptive energy multiplier:
 - Add 0.04 when a route must escape an active NFZ.
 - Maximum multiplier: 1.28.
 
-The existing 8% ETA allowance, route re-planning each tick and 20% (minimum 12-unit) mission reserve remain in place. The margin is relaxed only slightly for predictable routes and becomes more conservative under uncertainty or unavoidable hazards.
+The existing 8% ETA allowance, route re-planning each tick and 20% (minimum 12-unit) mission reserve remain in place. The energy margin never falls below the Phase 4 value; it increases modestly under uncertainty or unavoidable hazards.
 
 ### 5. Charging and power-aware return choices
 
