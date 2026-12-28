@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 TEST_DIR = ROOT / "tests"
 ARTIFACT_DIR = ROOT / "phase4-artifacts"
 EXCLUDED_TEST = "test_every_tick_has_unique_claims_valid_actions_and_safe_fleet"
