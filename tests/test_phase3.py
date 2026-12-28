@@ -144,6 +144,7 @@ class Phase3RoutingTests(unittest.TestCase):
         self.assertGreater(len(route["path"]), 2)
 
     def test_wind_forecast_changes_route_eta(self):
+        # Reuse one controller to ensure route caches cannot leak across weather states.
         controller = make_controller()
         tailwind = make_state(wind_forecast=[{"tick": 0, "vx": 8.0, "vy": 0.0}])
         headwind = make_state(wind_forecast=[{"tick": 0, "vx": -8.0, "vy": 0.0}])
