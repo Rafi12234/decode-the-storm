@@ -1,5 +1,6 @@
 ﻿__pycache__/
 *.py[cod]
 viewer/replay.json
+phase1-artifacts/
 .DS_Store
 Thumbs.db
