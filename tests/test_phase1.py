@@ -31,6 +31,7 @@ class Phase1Tests(unittest.TestCase):
         cls.output = cls.root / "phase1-artifacts"
 
         # Use the original Git blob even when the current controller has changed.
+        # The Phase 3 GitHub Actions workflow must fetch full history (fetch-depth: 0).
         blob = BASELINE["baseline_controller"]["git_blob_sha"]
         try:
             cls.starter = subprocess.check_output(
