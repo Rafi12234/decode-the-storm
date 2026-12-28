@@ -161,7 +161,7 @@ Phase 3 supplemental audit fixes and the integrated Phase 4 controller are descr
 
 ## Phase 5 — Regression, tuning and submission readiness (3:40–5:00 | 80 min)
 
-**Status: IMPLEMENTED — FINAL ACCEPTANCE PENDING.** Per owner request, no Phase 5 tests or benchmarks were executed during implementation; run the consolidated acceptance after pulling all five phases.
+**Controller acceptance passed locally.** See [verified scores and replay cues](PHASE5_IMPLEMENTATION.md). The team still needs to record the explanatory video and submit both items.
 
 **Tasks**
 1. Run all four public maps after each meaningful change; compare replays against the Phase 1 baseline.
@@ -178,13 +178,14 @@ py scripts/freeze_submission.py
 ```
 
 **Final acceptance checklist**
-- [ ] All four public scenarios complete without exceptions.
-- [ ] Fleet draft is valid; every `decide()` result is a plain list.
-- [ ] Security, timing and determinism checks pass.
-- [ ] No avoidable crashes, NFZ violations or invalid actions.
-- [ ] Recon, deadlines, perishables, charging and hidden-map adaptation are handled.
-- [ ] Final controller does not depend on public map IDs or hardcoded layouts.
-- [ ] One Python controller file is frozen after final acceptance and a 3–5 minute human-narrated/captioned video is ready.
+- [x] All four public scenarios complete without exceptions.
+- [x] Fleet draft is valid; every `decide()` result is a plain list.
+- [x] Security, timing and determinism checks pass.
+- [x] No avoidable crashes, NFZ violations or invalid actions.
+- [x] Recon, deadlines, perishables, charging and hidden-map adaptation are handled.
+- [x] Final controller does not depend on public map IDs or hardcoded layouts.
+- [x] One Python controller file was frozen and checked after acceptance.
+- [ ] Apply the assigned team filename, record the 3–5 minute video with human narration or captions, then submit both items.
 
 ## Score strategy
 

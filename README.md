@@ -6,14 +6,29 @@ You draft and command a heterogeneous fleet of delivery drones across a `1000 x 
 
 Do not modify files inside `skyfleet/` or `scenarios/`. Official evaluation runs only your single submitted `.py` file against the organizer's copy of the engine and scenario suite.
 
+## Verified controller
+
+The checked-in [bot.py](bot.py) scored **575.76** on the weighted public set. All 195 tests passed locally. The four public maps, 40 wind variants and 98 generated scenarios recorded zero crashes, NFZ violations and invalid actions. The seven organizer maps remain unseen.
+
+See the [implementation and results](docs/PHASE5_IMPLEMENTATION.md) for limitations, reproducible checks and timed replay examples for the video.
+
+```powershell
+py run.py --bot bot.py --check --all
+py tests/stress_maps.py
+py scripts/phase5_benchmark.py
+py scripts/freeze_submission.py
+```
+
+The last command verifies the accepted SHA-256 before writing `submission/bot.py`. Rename that copy to your assigned team code with the `.py` extension. Submit that single controller and the separate 3–5 minute video through the official channel.
+
 ## Setup and quickstart
 
-Requirements: Python 3.9 or newer (`numpy` is optional and pre-installed on the judging machine). The starter `bot.py` includes `from __future__ import annotations` so PEP 604 union syntax (`|`) works cleanly on Python 3.9+.
+Requirements: Python 3.9 or newer (`numpy` is optional and pre-installed on the judging machine). The controller in `bot.py` includes `from __future__ import annotations` so PEP 604 union syntax (`|`) works cleanly on Python 3.9+.
 
-Run commands from inside the `participant/` folder. On Windows use `py`; on macOS or Linux use `python3`.
+Run commands from the repository root, alongside `run.py`. On Windows use `py`; on macOS or Linux use `python3`.
 
 ```bash
-# Run the starter controller on the first public scenario and open Viewer v2
+# Run the controller on the first public scenario and open Viewer v2
 py run.py --scenario pub_01_valley_ops --view
 
 # Evaluate your controller across all four public scenarios
@@ -91,7 +106,7 @@ If your controller raises an exception, returns an invalid fleet draft (`DRAFT_I
 
 ## Folder layout
 
-- `bot.py` — starter controller file (`class SkyFleetController`).
+- `bot.py` — submission controller (`class SkyFleetController`).
 - `run.py` — local runner, replay exporter (`--save-replay`), Viewer v2 launcher (`--view`), and pre-submission checker (`--check`).
 - `skyfleet/` — deterministic v2.1 engine (`2.1.0`), helpers, scorer, validator, and AST security sandbox.
 - `scenarios/` — four public scenarios: `pub_01_valley_ops`, `pub_02_gale_corridor`, `pub_03_cold_chain_surge`, `pub_04_frontier_relay`.

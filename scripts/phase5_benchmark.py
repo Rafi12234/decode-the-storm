@@ -50,6 +50,7 @@ def run_focused_tests():
         "test_phase3_wind",
         "test_phase4",
         "test_phase5",
+        "test_generalization",
     ):
         loaded = loader.loadTestsFromName(module_name)
         for test in flatten(loaded):

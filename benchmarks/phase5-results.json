@@ -1,0 +1,448 @@
+{
+  "schema_version": 1,
+  "phase": 5,
+  "status": "passed",
+  "generated_at_utc": "2026-12-28T15:52:11.549177+00:00",
+  "git_commit": "local",
+  "controller_sha256": "6b48ababbf649b8c35d1ac30a1a29aa0f24849a04dbd29c750028cdb701ac9c5",
+  "unit_tests": {
+    "run": 170,
+    "failures": 0,
+    "errors": 0,
+    "successful": true,
+    "excluded_duplicate_full_map_test": "test_every_tick_has_unique_claims_valid_actions_and_safe_fleet"
+  },
+  "phase1_phase2_reference": {
+    "phase1_baseline_aggregate": 151.5072,
+    "phase2_reference_phase1_aggregate": 151.5072,
+    "phase2_reference_aggregate": 503.1355,
+    "phase2_reference_status": "passed",
+    "passed": true
+  },
+  "phase4_reference_integrity": {
+    "calculated_average": 544.86,
+    "calculated_minimum": 511.14,
+    "calculated_aggregate": 534.744,
+    "passed": true
+  },
+  "phase4_reference": {
+    "schema_version": 1,
+    "phase": 4,
+    "status": "passed",
+    "source": {
+      "controller_commit": "8616ec83d6710cfcc6db60e7f457f900507df927",
+      "acceptance_run": "https://github.com/Rafi12234/decode-the-storm/actions/runs/52320866281",
+      "documented_in": "docs/PHASE4_IMPLEMENTATION.md"
+    },
+    "aggregate": 534.744,
+    "average_score": 544.86,
+    "minimum_score": 511.14,
+    "scenario_scores": {
+      "pub_01_valley_ops": 561.06,
+      "pub_02_gale_corridor": 547.79,
+      "pub_03_cold_chain_surge": 559.45,
+      "pub_04_frontier_relay": 511.14
+    },
+    "guard_policy": {
+      "aggregate_maximum_regression": 10,
+      "per_map_maximum_regression": 15,
+      "note": "Phase 5 must stay within these regression limits while preserving all safety, timing, determinism and replay gates."
+    }
+  },
+  "public_results": {
+    "complete": true,
+    "average_score": 593.6975,
+    "minimum_score": 533.89,
+    "aggregate": 575.7552,
+    "aggregate_delta_vs_phase4": 41.0112,
+    "score_guard": true,
+    "per_map_score_guard": {
+      "pub_01_valley_ops": true,
+      "pub_02_gale_corridor": true,
+      "pub_03_cold_chain_surge": true,
+      "pub_04_frontier_relay": true
+    },
+    "scenario_scores": {
+      "pub_01_valley_ops": 643.45,
+      "pub_02_gale_corridor": 586.94,
+      "pub_03_cold_chain_surge": 610.51,
+      "pub_04_frontier_relay": 533.89
+    }
+  },
+  "global_checks": {
+    "ast_security": true,
+    "sandbox_load": true,
+    "four_public_maps": true,
+    "phase2_reference": true
+  },
+  "scenario_gates_passed": true,
+  "recon_coverage": {
+    "pub_01_valley_ops": {
+      "scanned": 0,
+      "total": 0,
+      "passed": true
+    },
+    "pub_02_gale_corridor": {
+      "scanned": 1,
+      "total": 1,
+      "passed": true
+    },
+    "pub_03_cold_chain_surge": {
+      "scanned": 1,
+      "total": 1,
+      "passed": true
+    },
+    "pub_04_frontier_relay": {
+      "scanned": 1,
+      "total": 1,
+      "passed": true
+    }
+  },
+  "weakest_map_replay": {
+    "valid": true,
+    "scenario_id": "pub_04_frontier_relay",
+    "exit_code": 0,
+    "file_size_bytes": 2860691,
+    "frame_count": 240
+  },
+  "acceptance": {
+    "phase1_frozen_baseline_and_phase2_reference": true,
+    "phase4_baseline_integrity": true,
+    "focused_phase2_to_phase5_tests": true,
+    "four_public_maps_complete": true,
+    "phase2_regression_guard": true,
+    "phase4_aggregate_guard": true,
+    "phase4_per_map_guard": true,
+    "security_sandbox_four_map_discovery": true,
+    "timing_determinism_and_all_scenario_gates": true,
+    "zero_crashes_nfz_and_invalid_actions": true,
+    "recon_scanned_on_maps_with_zones": true,
+    "weakest_map_replay_valid": true
+  },
+  "public_details": [
+    {
+      "scenario_id": "pub_01_valley_ops",
+      "status": "passed",
+      "score": {
+        "total": 643.45,
+        "delivery_value": 269.8,
+        "ontime_sla": 141.9,
+        "energy_efficiency": 93.4,
+        "fleet_safety": 125.0,
+        "early_bonus": 13.4
+      },
+      "operations": {
+        "delivered": 95,
+        "total_orders": 145,
+        "recon_scanned": 0,
+        "recon_total": 0,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:3 R:4 H:2 ($980/$1000, draft)",
+      "runtime_ms": {
+        "init_cpu": 28.93,
+        "decide_cpu_total": 890.28,
+        "average_tick_wall": 3.708,
+        "max_tick_wall": 19.409
+      },
+      "checks": {
+        "metrics": true,
+        "timing": true,
+        "determinism": true,
+        "crash_free": true,
+        "nfz_free": true,
+        "invalid_action_free": true
+      },
+      "failures": [],
+      "phase2_baseline_score": 510.34,
+      "score_delta_vs_phase2": 133.11
+    },
+    {
+      "scenario_id": "pub_02_gale_corridor",
+      "status": "passed",
+      "score": {
+        "total": 586.94,
+        "delivery_value": 231.5,
+        "ontime_sla": 120.7,
+        "energy_efficiency": 96.4,
+        "fleet_safety": 125.0,
+        "early_bonus": 13.3
+      },
+      "operations": {
+        "delivered": 100,
+        "total_orders": 155,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:2 R:4 H:3 ($1050/$1050, draft)",
+      "runtime_ms": {
+        "init_cpu": 34.96,
+        "decide_cpu_total": 1115.27,
+        "average_tick_wall": 4.645,
+        "max_tick_wall": 13.25
+      },
+      "checks": {
+        "metrics": true,
+        "timing": true,
+        "determinism": true,
+        "crash_free": true,
+        "nfz_free": true,
+        "invalid_action_free": true
+      },
+      "failures": [],
+      "phase2_baseline_score": 537.11,
+      "score_delta_vs_phase2": 49.83
+    },
+    {
+      "scenario_id": "pub_03_cold_chain_surge",
+      "status": "passed",
+      "score": {
+        "total": 610.51,
+        "delivery_value": 246.7,
+        "ontime_sla": 132.3,
+        "energy_efficiency": 93.0,
+        "fleet_safety": 125.0,
+        "early_bonus": 13.4
+      },
+      "operations": {
+        "delivered": 103,
+        "total_orders": 160,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:3 R:4 H:2 ($980/$1000, draft)",
+      "runtime_ms": {
+        "init_cpu": 18.92,
+        "decide_cpu_total": 665.04,
+        "average_tick_wall": 2.769,
+        "max_tick_wall": 17.945
+      },
+      "checks": {
+        "metrics": true,
+        "timing": true,
+        "determinism": true,
+        "crash_free": true,
+        "nfz_free": true,
+        "invalid_action_free": true
+      },
+      "failures": [],
+      "phase2_baseline_score": 558.41,
+      "score_delta_vs_phase2": 52.1
+    },
+    {
+      "scenario_id": "pub_04_frontier_relay",
+      "status": "passed",
+      "score": {
+        "total": 533.89,
+        "delivery_value": 199.9,
+        "ontime_sla": 101.3,
+        "energy_efficiency": 97.5,
+        "fleet_safety": 125.0,
+        "early_bonus": 10.2
+      },
+      "operations": {
+        "delivered": 68,
+        "total_orders": 145,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashes": 0,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:2 R:4 H:3 ($1050/$1100, draft)",
+      "runtime_ms": {
+        "init_cpu": 26.05,
+        "decide_cpu_total": 1125.78,
+        "average_tick_wall": 4.692,
+        "max_tick_wall": 15.22
+      },
+      "checks": {
+        "metrics": true,
+        "timing": true,
+        "determinism": true,
+        "crash_free": true,
+        "nfz_free": true,
+        "invalid_action_free": true
+      },
+      "failures": [],
+      "phase2_baseline_score": 467.6,
+      "score_delta_vs_phase2": 66.29
+    }
+  ],
+  "synthetic": {
+    "generator": "tests/stress_maps.py",
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "runs": 98,
+    "ticks_per_run": 240,
+    "crashes": 0,
+    "invalid_actions": 0,
+    "nfz_violations": 0,
+    "recon_scanned": 126,
+    "max_decide_cpu_seconds_rounded": 7.34,
+    "profiles": {
+      "shoestring": {
+        "scores_by_seed": [
+          449.07,
+          394.0,
+          436.68,
+          433.34,
+          415.85,
+          410.81,
+          420.26,
+          477.49,
+          461.81,
+          452.66,
+          456.51,
+          425.84,
+          476.33,
+          430.64
+        ],
+        "recon_zones_per_map": 1,
+        "minimum_deliveries": 54
+      },
+      "freight": {
+        "scores_by_seed": [
+          448.91,
+          521.32,
+          439.72,
+          439.41,
+          480.79,
+          449.25,
+          473.12,
+          460.49,
+          466.09,
+          499.88,
+          432.84,
+          484.11,
+          479.95,
+          438.85
+        ],
+        "recon_zones_per_map": 1,
+        "minimum_deliveries": 70
+      },
+      "single_pad": {
+        "scores_by_seed": [
+          425.94,
+          470.69,
+          467.0,
+          479.06,
+          436.97,
+          486.65,
+          483.39,
+          376.73,
+          454.07,
+          505.64,
+          482.09,
+          459.98,
+          498.91,
+          494.78
+        ],
+        "recon_zones_per_map": 0,
+        "minimum_deliveries": 67
+      },
+      "rotating_power": {
+        "scores_by_seed": [
+          525.58,
+          455.21,
+          442.56,
+          523.94,
+          452.85,
+          500.77,
+          479.1,
+          483.94,
+          459.91,
+          451.49,
+          475.78,
+          491.52,
+          446.29,
+          429.42
+        ],
+        "recon_zones_per_map": 1,
+        "minimum_deliveries": 68
+      },
+      "spokes": {
+        "scores_by_seed": [
+          519.23,
+          447.69,
+          424.62,
+          474.67,
+          450.67,
+          463.97,
+          491.28,
+          456.14,
+          446.42,
+          482.91,
+          446.5,
+          437.85,
+          505.26,
+          440.02
+        ],
+        "recon_zones_per_map": 1,
+        "minimum_deliveries": 74
+      },
+      "survey": {
+        "scores_by_seed": [
+          519.32,
+          503.67,
+          556.42,
+          545.04,
+          575.93,
+          524.95,
+          569.4,
+          518.73,
+          567.51,
+          487.33,
+          550.13,
+          521.23,
+          518.92,
+          510.29
+        ],
+        "recon_zones_per_map": 3,
+        "minimum_deliveries": 75
+      },
+      "crosswinds": {
+        "scores_by_seed": [
+          485.91,
+          433.5,
+          516.9,
+          477.22,
+          494.27,
+          429.5,
+          470.18,
+          499.47,
+          491.25,
+          440.65,
+          448.01,
+          509.1,
+          494.59,
+          452.52
+        ],
+        "recon_zones_per_map": 2,
+        "minimum_deliveries": 89
+      }
+    }
+  }
+}

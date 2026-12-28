@@ -1,111 +1,83 @@
-# Phase 5 — Final optimization, regression and submission readiness
+# Controller acceptance and replay guide
 
-**Status: IMPLEMENTED — FINAL ACCEPTANCE PENDING.** The owner requested to pull and test all five phases together, so this implementation commit intentionally does not execute tests or benchmarks.
+**Passed locally on 28 December 2026.** The tested source is [bot.py](../bot.py). The [acceptance snapshot](../benchmarks/phase5-results.json) includes the controller SHA-256, scores, safety counters, public timing and synthetic results. The engine, runner, scoring code and four official scenarios are unchanged.
 
-## Goals
+## Public results
 
-Phase 5 improves score selection and robustness without changing the engine, scenarios, public scoring rules or participant API. All decisions use the tick-0 configuration and current visible observations; there are no public map ID checks or private-map assumptions.
+The comparison uses the most recent integrated controller at [6c84a42](https://github.com/Rafi12234/decode-the-storm/commit/6c84a42070c2b1b05fc0aa3f75267aa207cf48e1). Each scenario ran for 240 ticks. The weighted score uses 70% of the mean plus 30% of the lowest score.
 
-## Final tuning changes
+| Map | Previous | Accepted | Change | Delivered | On time | Recon |
+|---|---:|---:|---:|---:|---:|---:|
+| Valley Ops | 566.28 | 643.45 | +77.17 | 95/145 | 87 | — |
+| Gale Corridor | 583.08 | 586.94 | +3.86 | 100/155 | 88 | 1/1 |
+| Cold Chain Surge | 572.25 | 610.51 | +38.26 | 103/160 | 94 | 1/1 |
+| Frontier Relay | 507.11 | 533.89 | +26.78 | 68/145 | 57 | 1/1 |
+| **Weighted score** | **542.16** | **575.76** | **+33.60** | **366/605** | **326** | **3/3** |
 
-### 1. Score-aligned task valuation
+All maps passed the sandbox, draft, timing and determinism checks. The public runs had zero crashes, no-fly zone violations and invalid actions. The slowest public totals were 34.96 ms for initialization and 1,125.78 ms for decisions, with a maximum single tick of 19.41 ms on this machine. The respective limits are 5,000 ms, 30,000 ms and 2,000 ms. Runtime depends on hardware and map complexity.
 
-The task auction now estimates each order's actual relative score contribution using the public scoring weights:
+## What changed and why
 
-- On-time weighted delivery: 450 delivery + 250 SLA points.
-- Late delivery within the grace window: 50% of delivery value, or 225 points; no SLA or early bonus.
-- Critical/Urgent early delivery: up to 60 additional points, scaled by actual deadline slack.
-- Perishable freshness is applied to the weighted contribution using the original first-loaded tick.
+- **Fleet and turn order.** Draft within the credit and slot limits, retaining heavy capacity on small fleets when possible. Use spare credits for extra coverage. Place Scouts near recon zones, then reverse the draft so a Heavy can unload before a faster receiver loads on the same tick. Initial placements use capacity, crowding, geometry and visible hazards.
+- **Deadline accounting.** A drone that loads at tick 0 and flies on tick 1 can deliver at tick 2. The planner used to count extra time at the end of each leg. It now estimates arrival at the edge of the legal radius. It ranks missions by priority-weighted reward, freshness, deadline, early bonus, energy and duration. A docked drone below 70% charge can defer a late job to preserve capacity for new work.
+- **Routing.** A direct route is the first choice on clear paths. A* considers detours around interacting obstacles. The drone steers into crosswinds, stops just inside the action radius and checks its displaced step against active or imminent restrictions. The planner allows time to escape a warned area and accounts for storm exposure along the affected part of each leg. It predicts storm motion with the forecast and reflects it at map boundaries.
+- **Energy and recovery.** Ordinary missions budget the pickup, loaded flight, delivery, return and a reserve of 20% of capacity or 12 units, whichever is greater. Route energy includes a separate uncertainty margin starting at 18%. A loaded drone can return and charge with its cargo if weather changes. During the final part of a run, a delivery with at most 14 ticks left afterward can instead budget storm-rate hovering plus five units of spare energy, away from visible restricted zones.
+- **Long trips and hub demand.** For urgent or critical orders beyond direct range, the bot can plan an intermediate charging stop. It checks both legs and a fallback return, then reevaluates charging and handoffs at the stop. Fully charged idle drones can reposition toward compatible high-value work at a different hub. The original pickup time continues to determine freshness after handoffs.
+- **Recon and batching.** Future scans are considered within 24 ticks of activation. A drone can scan from outside a restricted center using its sensor radius. The auction compares both sequences of compatible two-order batches against separate deliveries, with a payload check and a return plan.
+- **Runtime.** The controller caches forecasts and routes within a tick. In dense weather it shortens the candidate list, and once the speculative search has evaluated 1,250 edges, later bids use direct routes or decline blocked paths. Committed flights can still search for a detour. All decisions use the configuration and current observations.
 
-This replaces the earlier approximate late and early multipliers. It makes the auction prioritize the same value components that the scoring engine rewards.
+## Tests on unfamiliar maps
 
-### 2. Configuration-aware fleet and hub placement
+The local generator creates seven families from scratch in memory. It changes hub positions, order weights, deadlines, weather and blackouts between seeds. These are independent practice cases. The organizers' private scenarios were unavailable.
 
-- Required Scout count scales with the maximum number of overlapping recon windows: one baseline Scout plus one per additional concurrent zone, capped at three and subject to the actual budget and fleet-size validator.
-- When a recon map has spare budget after higher-capacity roles are filled, one additional general-purpose Scout may be added for light-cargo throughput; this does not reserve extra Scouts for non-overlapping scan windows.
-- Initial storm exposure and scheduled early hub blackouts contribute a reliability penalty to home-hub placement.
-- Recon-capable Scouts still prefer hubs close to scan zones, but avoid hubs with materially worse early environmental risk.
-- Hub pad capacity, geometric centrality and fleet congestion remain part of placement.
-- The policy uses biome and environment features, never scenario IDs.
+| Synthetic family | Main challenge | Orders | Seed 0 score |
+|---|---|---:|---:|
+| Shoestring | 590 credits | 145 | 449.07 |
+| Freight | Heavy cargo is common | 183 | 448.91 |
+| Single pad | Two hubs with one pad each | 190 | 425.94 |
+| Rotating power | Overlapping hub outages | 175 | 525.58 |
+| Spokes | Work concentrated at a central hub | 190 | 519.23 |
+| Survey | Three overlapping recon windows | 165 | 519.32 |
+| Crosswinds | Frequent wind changes, three storms and three restrictions | 205 | 485.91 |
 
-### 3. Adaptive bounded task search
+Across 14 seeds (0 through 13), all 98 runs completed, with 126/126 scans and zero crashes, NFZ violations or invalid actions. Seed 0 scored 465.18 using the competition weighting. The lowest individual synthetic score across all seeds was 376.73. These scores cannot predict the official private result.
 
-The task and batch shortlists now expand with the number of currently visible unreserved orders:
+The main weaknesses are scarce charging capacity, heavy parcels with very short deadlines and long journeys when a central hub loses power. The auction cannot know future orders. A newly revealed restriction can force an unplanned return. Limiting search can miss a feasible detour or a better batch. Keep these trade-offs visible in the presentation.
 
-- Task candidates: `min(64, 36 + visible_orders // 20)`.
-- Batch candidates: `min(20, 12 + visible_orders // 50)`.
+## Reproduce and freeze
 
-This improves coverage when a hidden map exposes a larger order queue while keeping a deterministic hard upper bound on per-tick planning work.
-
-### 4. Weather-aware route-energy margin
-
-The route planner now uses a bounded adaptive energy multiplier:
-
-- Predictable short route: 1.18 (preserves the validated Phase 4 minimum).
-- Add 0.02 beyond the configured wind-forecast horizon.
-- Add 0.02 when forecast wind vectors vary materially during the route.
-- Add 0.04 for selected route segments exposed to storm envelopes.
-- Add 0.04 when a route must escape an active NFZ.
-- Maximum multiplier: 1.28.
-
-The existing 8% ETA allowance, route re-planning each tick and 20% (minimum 12-unit) mission reserve remain in place. The energy margin never falls below the Phase 4 value; it increases modestly under uncertainty or unavoidable hazards.
-
-### 5. Charging and power-aware return choices
-
-- If a powered safe return hub is feasible, it is preferred over an unpowered hub; an unpowered hub remains a fallback for ordinary returns only when no powered option is feasible. During outage recovery, the drone remains docked unless a powered hub is reachable with the full reserve.
-- At a charging-pad tie, battery fraction remains the primary signal. A small bounded demand bonus prioritizes a drone that can carry valuable orders waiting at that same hub.
-- The demand bonus is capped at six percentage points, so a high-demand role cannot override a materially lower battery state.
-
-### 6. Recon staging
-
-Future recon staging distance now adapts to the strongest exposed wind vector. It keeps the drone outside its actual sensor radius until the activation window while preserving the same sensor-radius scan requirement. The staging margin is bounded between 18 and 30 map units.
-
-## Safety and generalization invariants retained
-
-- No direct movement bypasses the Phase 3 route planner.
-- Battery feasibility still includes pickup, loaded delivery, return and reserve.
-- A mission still requires a reachable return hub.
-- Recon, batching and relay reservations are revalidated against live observations.
-- The controller returns deterministic plain Python action lists.
-- No map-specific ID, coordinate layout or hidden scenario data is used.
-- The public engine, scenarios and scoring implementation are unchanged.
-
-## Final acceptance
-
-Run the one consolidated command after pulling:
+Run from the repository root with Python 3.9 or later. On Linux or macOS replace `py` with `python3`.
 
 ```powershell
+py run.py --bot bot.py --check --all
+py -m unittest discover -s tests -v
+py tests/stress_maps.py
+0..13 | ForEach-Object { py tests/stress_maps.py $_ }
 py scripts/phase5_benchmark.py
+py scripts/freeze_submission.py
+py run.py --bot submission/bot.py --check --all
 ```
 
-It verifies the frozen Phase 1 baseline, Phase 2 reference chain and Phase 4 score snapshot, runs the focused Phase 2–5 regression tests, and executes one consolidated four-public-map preflight. It retains the Phase 2 regression gate and adds a Phase 4 comparison:
+The first stress command runs seed 0. The loop repeats it as part of the full set. The full suite passed 195 tests including 40 wind variations and the dense 205-order scenario. Consolidated acceptance separately passed 170 focused tests, the frozen reference and score checks, and the 240-frame replay validation. The freeze script checks the accepted digest before copying the controller. Keep the copy unchanged, apply your assigned team code as its filename and submit only that Python file alongside the separate video.
 
-- Aggregate may not regress by more than 10 points from 534.744.
-- No public map may regress by more than 15 points from its Phase 4 score.
-- Security, sandbox, timing, determinism, zero-crash, zero-NFZ, zero-invalid-action, recon coverage and weakest-map replay remain hard gates.
+## Four-minute video plan
 
-The expensive frozen Phase 1 test class is not rerun because it launches a second full baseline simulation; the committed Phase 1 results are integrity-checked against the Phase 2 reference. The duplicate all-ticks public-map unit test is excluded from the focused suite because the consolidated preflight already runs all four maps end-to-end. No duplicate per-phase CI workflow is started automatically.
-
-## Submission freeze
-
-After the consolidated acceptance passes, create the final single-file snapshot:
+Use real Viewer footage. Press **V** for presentation mode, **Space** to pause, and the arrow keys to step through a handoff. Use your own voice or written captions. The competition prohibits AI-generated voiceovers. These cues refer to the accepted controller.
 
 ```powershell
-py scripts/freeze_submission.py
+py run.py --scenario pub_04_frontier_relay --view
+py run.py --scenario pub_03_cold_chain_surge --view
+py run.py --scenario pub_01_valley_ops --view
 ```
 
-This requires a passing `phase5-artifacts/phase5-results.json` whose recorded controller SHA-256 matches the current root `bot.py`. It then writes `submission/bot.py` as a byte-for-byte copy and creates `submission/SHA256SUMS.txt` for integrity verification; if the controller changed after acceptance, re-run the benchmark first. Keep the repository's root `bot.py` as the source of truth.
+| Video time | Footage | Talking point |
+|---|---|---|
+| 0:00–0:35 | Frontier Relay, tick 0 | Explain the 240-tick limit and why a deadline can outweigh distance. The fleet uses 1,050 of 1,100 credits for three Heavies, four Runners and two Scouts. |
+| 0:35–1:10 | Frontier Relay, ticks 13–45 | Follow D04_R carrying O007. It makes an intermediate stop, charges at tick 28 with the parcel aboard and delivers on time at tick 45. |
+| 1:10–1:45 | Frontier Relay, ticks 25–38 | D08_S reveals eight orders at tick 25. D09_S loads HO004 and HO007 at tick 26, carrying 3.4 kg. Both critical deliveries arrive on time at ticks 35 and 38. |
+| 1:45–2:30 | Cold Chain Surge, ticks 90–99 | H1 loses power. D01_H seeks power. At tick 93 D02_H hands O070 to D09_S, which delivers at tick 99 with 72% freshness. Explain how the original cold-chain clock survives a relay. |
+| 2:30–3:00 | Valley Ops, ticks 171–176 | Pause at tick 172 to show D02_H unloading O128 before D09_S picks it up on the same tick. The Scout delivers at 176. |
+| 3:00–3:35 | Public results and synthetic test output | Explain the worst-map weighting, limited search, safety counters, and why synthetic maps cannot establish the private score. |
+| 3:35–4:00 | Frontier Relay final score | Discuss the 68/145 deliveries and the cost of long routes and hub queues. Disclose the AI assistance used for auditing, implementation and test generation. |
 
-## 3–5 minute explanatory video plan
-
-Use a real replay from the final validated run and record your own narration or use captions. **AI-generated voiceovers are prohibited by the problem statement.**
-
-1. **0:00–0:25 — Problem and objective:** explain autonomous drone fleet dispatch under storms, NFZs, battery limits and deadlines.
-2. **0:25–1:05 — Fleet selection:** show class mix, budget and hub placement; explain how environment and recon requirements shape the fleet.
-3. **1:05–1:55 — Safe mission planning:** show route waypoints, wind/storm/NFZ avoidance, pickup-delivery-return energy feasibility and reserve.
-4. **1:55–2:45 — High-value operations:** show priority/freshness-aware dispatch, recon scan, compatible batching and relay handoff.
-5. **2:45–3:35 — Robustness:** show a second public map or a different weather condition; explain that decisions use live observations and not hardcoded map IDs.
-6. **3:35–4:10 — Results and limitations:** show the final score breakdown, zero safety violations if confirmed by the final run, and acknowledge that seven private maps cannot be locally inspected.
-7. **4:10–4:30 — Closing:** summarize the generalizable strategy and submission readiness.
-
-Do not claim a score, scan, safety result or feature demonstration that is not visible in the final validated replay.
+Recording the video and submitting through the official channel remain team steps.
