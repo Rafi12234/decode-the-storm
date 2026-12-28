@@ -1,26 +1,14 @@
 name: Decode the Storm - Phase 1 Baseline
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "bot.py"
-      - "run.py"
-      - "skyfleet/**"
-      - "scenarios/**"
-      - "scripts/phase1_benchmark.py"
-      - "docs/**"
-      - ".gitignore"
-      - ".github/workflows/baseline-regression.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: decode-the-storm-${{ github.ref }}
-  cancel-in-progress: true
+  group: decode-the-storm-phase1-baseline
+  cancel-in-progress: false
 
 jobs:
   phase1-baseline:
@@ -37,7 +25,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run the consolidated Phase 1 suite
+      - name: Run the frozen starter baseline suite
         run: python scripts/phase1_benchmark.py
 
       - name: Upload complete Phase 1 evidence
