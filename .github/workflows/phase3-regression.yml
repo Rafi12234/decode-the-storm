@@ -1,0 +1,58 @@
+name: Decode the Storm - Phase 3 Regression
+
+on:
+  push:
+    branches:
+      - main
+      - "phase3/**"
+    paths:
+      - "bot.py"
+      - "scripts/phase3_benchmark.py"
+      - "tests/test_phase3.py"
+      - "docs/PHASE3_IMPLEMENTATION.md"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "bot.py"
+      - "scripts/phase3_benchmark.py"
+      - "tests/test_phase3.py"
+      - "docs/PHASE3_IMPLEMENTATION.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: decode-the-storm-phase3-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  phase3-regression:
+    name: Phase 3 routing, energy and four-map regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Phase 3 unit tests
+        run: python -m unittest discover -s tests -p "test_phase3.py" -v
+
+      - name: Run consolidated Phase 3 benchmark
+        run: python scripts/phase3_benchmark.py
+
+      - name: Upload Phase 3 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: decode-the-storm-phase3-${{ github.sha }}
+          path: phase3-artifacts/
+          if-no-files-found: warn
+          retention-days: 90
