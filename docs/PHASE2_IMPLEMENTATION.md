@@ -65,7 +65,7 @@ It produces `phase2-artifacts/phase2-preflight.log`, `phase2-results.json`, `pha
 
 ## Measured Phase 2 results
 
-<badge color="success">GitHub Actions run #2: SUCCESS</badge>
+**GitHub Actions run #2: SUCCESS**
 
 - Run: [Phase 2 consolidated regression](https://github.com/Rafi12234/decode-the-storm/actions/runs/52299485287)
 - Controller commit: `86acc09d2e8c37756c843aca44cbe92421123af4`
