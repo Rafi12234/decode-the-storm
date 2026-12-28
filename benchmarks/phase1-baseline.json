@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "phase": 1,
+  "engine_version": "2.1.0",
+  "baseline_controller": {
+    "path": "bot.py",
+    "description": "Original starter controller; preserved unchanged",
+    "git_blob_sha": "9e96fda0a68e53c2136dd7a150bb7bf052b95383"
+  },
+  "measurement": {
+    "workflow": "Decode the Storm - Phase 1 Baseline",
+    "workflow_run_number": 6,
+    "workflow_run_id": 52296664727,
+    "workflow_run_url": "https://github.com/Rafi12234/decode-the-storm/actions/runs/52296664727",
+    "commit_sha": "2d737587980ba8ff25f4e05b69e96b6159e9ba05",
+    "measured_at_utc": "2026-12-28T12:38:42Z",
+    "preflight_exit_code": 0,
+    "checks": {
+      "ast_security": true,
+      "sandbox_load": true,
+      "fleet_draft": true,
+      "timing": true,
+      "determinism_all_four_maps": true,
+      "replay_generation": true,
+      "replay_json_valid": true
+    }
+  },
+  "scenario_results": [
+    {
+      "scenario_id": "pub_01_valley_ops",
+      "score": 200.95,
+      "components": {
+        "delivery_value": 99.0,
+        "ontime_sla": 49.8,
+        "energy_efficiency": 48.5,
+        "fleet_safety": 0.0,
+        "early_bonus": 3.7
+      },
+      "operations": {
+        "delivered_orders": 28,
+        "total_orders": 145,
+        "recon_scanned": 0,
+        "recon_total": 0,
+        "crashed_drones": 9,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:4 R:3 H:2 ($950/$1000, draft)",
+      "runtime_ms": {
+        "init_cpu": 0.93,
+        "decide_cpu_total": 4.30,
+        "average_tick_wall": 0.017,
+        "max_tick_wall": 0.549
+      }
+    },
+    {
+      "scenario_id": "pub_02_gale_corridor",
+      "score": 176.90,
+      "components": {
+        "delivery_value": 89.2,
+        "ontime_sla": 43.4,
+        "energy_efficiency": 40.5,
+        "fleet_safety": 0.0,
+        "early_bonus": 3.8
+      },
+      "operations": {
+        "delivered_orders": 26,
+        "total_orders": 155,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashed_drones": 8,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:3 R:3 H:3 ($1020/$1050, draft)",
+      "runtime_ms": {
+        "init_cpu": 1.12,
+        "decide_cpu_total": 4.31,
+        "average_tick_wall": 0.017,
+        "max_tick_wall": 0.068
+      }
+    },
+    {
+      "scenario_id": "pub_03_cold_chain_surge",
+      "score": 215.88,
+      "components": {
+        "delivery_value": 102.5,
+        "ontime_sla": 42.6,
+        "energy_efficiency": 65.8,
+        "fleet_safety": 0.0,
+        "early_bonus": 5.0
+      },
+      "operations": {
+        "delivered_orders": 38,
+        "total_orders": 160,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashed_drones": 9,
+        "nfz_violations": 0,
+        "invalid_actions": 0,
+        "ontime_deliveries": 26,
+        "late_deliveries": 12
+      },
+      "fleet": "S:4 R:3 H:2 ($950/$1000, draft)",
+      "runtime_ms": {
+        "init_cpu": 1.13,
+        "decide_cpu_total": 3.75,
+        "average_tick_wall": 0.014,
+        "max_tick_wall": 0.053
+      }
+    },
+    {
+      "scenario_id": "pub_04_frontier_relay",
+      "score": 100.22,
+      "components": {
+        "delivery_value": 52.1,
+        "ontime_sla": 22.3,
+        "energy_efficiency": 25.2,
+        "fleet_safety": 0.0,
+        "early_bonus": 0.6
+      },
+      "operations": {
+        "delivered_orders": 15,
+        "total_orders": 145,
+        "recon_scanned": 1,
+        "recon_total": 1,
+        "crashed_drones": 10,
+        "nfz_violations": 0,
+        "invalid_actions": 0
+      },
+      "fleet": "S:4 R:3 H:3 ($1100/$1100, draft)",
+      "runtime_ms": {
+        "init_cpu": 1.41,
+        "decide_cpu_total": 3.65,
+        "average_tick_wall": 0.014,
+        "max_tick_wall": 0.062
+      }
+    }
+  ],
+  "public_aggregate": {
+    "formula": "0.70 * average + 0.30 * minimum",
+    "average_score": 173.4875,
+    "minimum_score": 100.22,
+    "final_score": 151.5072
+  },
+  "cold_chain_replay_inspection": {
+    "replay_file": "cold-chain-surge-replay.json",
+    "frames": 240,
+    "events": {
+      "DELIVERY": 38,
+      "CRASH": 9,
+      "RECON_SCAN": 1,
+      "HUB_BLACKOUT": 1,
+      "HUB_RESTORED": 1
+    },
+    "final_stats": {
+      "delivered_orders": 38,
+      "ontime_orders": 26,
+      "late_orders": 12,
+      "crashed_drones": 9,
+      "nfz_violations": 0,
+      "invalid_actions": 0,
+      "recon_scanned": 1,
+      "recon_total": 1
+    },
+    "crash_window": {
+      "first_tick": 68,
+      "last_tick": 167,
+      "first_crash_drone": "D06_H"
+    },
+    "first_crash_battery_trace": {
+      "drone_id": "D06_H",
+      "action": "rtb_charge",
+      "ticks_64_to_68_battery": [7.2, 4.8, 2.4, 0.0, 0.0],
+      "interpretation": "The drone ran out of battery while returning toward a hub, before reaching the 25-unit docking radius."
+    },
+    "visual_inspection": "240 replay frames, drone trajectories, and event timeline inspected."
+  }
+}
