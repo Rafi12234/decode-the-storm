@@ -18,6 +18,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "phase1-artifacts"
+EXPECTED_STARTER_BOT_BLOB_SHA = "9e96fda0a68e53c2136dd7a150bb7bf052b95383"
 EXPECTED_SCENARIOS = (
     "pub_01_valley_ops",
     "pub_02_gale_corridor",
@@ -63,6 +64,33 @@ def run_command(command: list[str], log_path: Path) -> tuple[str, int]:
     log_path.write_text(output, encoding="utf-8")
     print(output, end="" if output.endswith("\n") or not output else "\n", flush=True)
     return output, result.returncode
+
+
+def verify_original_starter() -> bool:
+    """Prevent this frozen Phase 1 script from relabeling a later bot as baseline."""
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD:bot.py"],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    actual_sha = result.stdout.strip()
+    if result.returncode != 0 or not actual_sha:
+        print("[FAIL] Could not verify the original bot.py Git blob.")
+        return False
+    if actual_sha != EXPECTED_STARTER_BOT_BLOB_SHA:
+        print(
+            "[FAIL] bot.py is no longer the untouched starter. "
+            "This frozen Phase 1 baseline must not be rerun against a later controller."
+        )
+        print(f"Expected blob: {EXPECTED_STARTER_BOT_BLOB_SHA}")
+        print(f"Actual blob:   {actual_sha}")
+        return False
+    return True
 
 
 def parse_baseline(output: str) -> tuple[list[dict[str, Any]], dict[str, bool]]:
@@ -191,6 +219,7 @@ def write_reports(
         "phase": 1,
         "status": "passed" if all_passed else "failed",
         "baseline_controller": "bot.py (untouched starter)",
+        "baseline_bot_blob_sha": EXPECTED_STARTER_BOT_BLOB_SHA,
         "engine_version": "2.1.0",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": os.environ.get("GITHUB_SHA", "local"),
@@ -294,6 +323,14 @@ def write_reports(
 
 def main() -> int:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    if not verify_original_starter():
+        message = (
+            "Phase 1 baseline aborted: bot.py does not match the original starter blob.\n"
+        )
+        (OUTPUT_DIR / "phase1-preflight.log").write_text(message, encoding="utf-8")
+        print(message, end="")
+        return 1
 
     # One authoritative suite: --check repeats each scenario only to verify
     # determinism; its first run also supplies the score and runtime baseline.
