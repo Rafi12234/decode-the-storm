@@ -1248,6 +1248,12 @@ class SkyFleetController:
         max_battery = float(drone["max_battery"])
         reserve = max(12.0, max_battery * 0.20)
         battery = float(drone["battery"])
+        wait_ticks = max(0, scan_tick - arrival_tick)
+        wait_energy = 0.0
+        if wait_ticks > 0 and (
+            int(route["eta"]) > 0 or self._docked_hub(drone, state.get("hubs", [])) is None
+        ):
+            wait_energy = 0.6 * wait_ticks
         best_return_cost = float("inf")
         best_return = None
         for hub in state.get("hubs", []):
@@ -1260,7 +1266,7 @@ class SkyFleetController:
             return_arrival = scan_tick + 1 + int(return_route["eta"])
             if return_arrival >= self.max_ticks:
                 continue
-            if battery + 1e-6 < float(route["energy"]) + float(return_route["energy"]) + reserve:
+            if battery + 1e-6 < float(route["energy"]) + wait_energy + float(return_route["energy"]) + reserve:
                 continue
             if not self._hub_power_available_at(hub, return_arrival, state):
                 continue
