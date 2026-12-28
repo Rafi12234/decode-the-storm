@@ -192,9 +192,10 @@ class SkyFleetController:
                 break
             if not added:
                 # Role targets are soft caps. Use spare slots if affordable.
-                # Do not exceed the Scout count justified by concurrent recon windows.
+                # A recon map may add one general-purpose Scout for light-cargo work,
+                # without increasing the minimum reserved for overlapping scan windows.
                 extra = next((c for c in fill_order
-                              if c != "SCOUT"
+                              if (c != "SCOUT" or (recon_count and caps["SCOUT"] < 3))
                               and total_cost() + int(specs[c]["cost"]) <= budget), None)
                 if extra is None:
                     break
@@ -527,7 +528,31 @@ class SkyFleetController:
         ux = (end[0] - start[0]) / max(1e-9, full_distance)
         uy = (end[1] - start[1]) / max(1e-9, full_distance)
 
-        speed = max_speed * self._speed_multiplier(start, state, depart_tick)
+        storm_start = False
+        for storm in state.get("storms", []):
+            px, py = self._predict_storm_position(storm, state, depart_tick)
+            radius = max(float(storm.get("radius", 0.0)), float(storm.get("base_radius", 0.0)))
+            if distance(start[0], start[1], px, py) <= radius:
+                storm_start = True
+                break
+
+        nfz_start = False
+        for zone in state.get("no_fly_zones", []):
+            if zone.get("status", "ACTIVE") != "ACTIVE":
+                continue
+            zone_start = int(zone.get("start_tick", depart_tick))
+            zone_end = int(zone.get("end_tick", self.max_ticks))
+            if zone_start <= depart_tick <= zone_end and distance(
+                start[0], start[1], float(zone["x"]), float(zone["y"])
+            ) <= float(zone.get("radius", 0.0)):
+                nfz_start = True
+                break
+
+        speed = max_speed
+        if storm_start:
+            speed *= STORM_SPEED_MULT
+        if nfz_start:
+            speed *= NFZ_SPEED_MULT
         wind_along = self.wind_drift * (wind["vx"] * ux + wind["vy"] * uy)
         effective_speed = max(4.0, speed + wind_along)
         eta = max(1, int(math.ceil((travel_distance / effective_speed) * 1.08)))
@@ -624,44 +649,6 @@ class SkyFleetController:
         return min(1.28, margin)
 
     def _route_weather_key(self, state: dict) -> tuple:
-        nfz_signature = tuple(
-            (
-                str(zone.get("id", "")), round(float(zone.get("x", 0.0)), 1),
-                round(float(zone.get("y", 0.0)), 1), round(float(zone.get("radius", 0.0)), 1),
-                int(zone.get("start_tick", 0)), int(zone.get("end_tick", self.max_ticks)),
-                str(zone.get("status", "ACTIVE")),
-            )
-            for zone in state.get("no_fly_zones", [])
-        )
-        storm_signature = tuple(
-            (
-                str(storm.get("id", "")), round(float(storm.get("x", 0.0)), 1),
-                round(float(storm.get("y", 0.0)), 1), round(float(storm.get("vx", 0.0)), 2),
-                round(float(storm.get("vy", 0.0)), 2), round(float(storm.get("radius", 0.0)), 1),
-                round(float(storm.get("target_radius", 0.0)), 1),
-                str(storm.get("surge_status", "CALM")),
-            )
-            for storm in state.get("storms", [])
-        )
-        return (int(state.get("tick", 0)), self._wind_signature(state),
-                nfz_signature, storm_signature)
-
-    def _route_plan(
-        self, start: tuple[float, float], goal: tuple[float, float],
-        dclass: str, payload_weight: float, state: dict, depart_tick: int,
-        stop_radius: float = 0.0,
-    ) -> dict | None:
-        start = (float(start[0]), float(start[1]))
-        goal = (float(goal[0]), float(goal[1]))
-        wind_now = state.get("wind", {})
-        wind_signature = (
-            round(float(wind_now.get("vx", 0.0)), 2),
-            round(float(wind_now.get("vy", 0.0)), 2),
-            tuple(
-                (int(item.get("tick", 0)), round(float(item.get("vx", 0.0)), 2), round(float(item.get("vy", 0.0)), 2))
-                for item in state.get("wind_forecast", [])
-            ),
-        )
         nfz_signature = tuple(
             (
                 str(zone.get("id", "")), round(float(zone.get("x", 0.0)), 1),

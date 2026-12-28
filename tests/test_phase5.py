@@ -197,14 +197,23 @@ class FleetPlacementTests(unittest.TestCase):
         draft = controller(config).select_fleet(config)
         self.assertEqual(sum(item["drone_class"] == "SCOUT" for item in draft), 3)
 
-    def test_non_overlapping_recon_windows_do_not_overallocate_scouts(self):
+    def test_non_overlapping_recon_windows_reserve_only_two_scouts_without_spare_budget(self):
         config = self.config()
+        config["fleet_budget"] = 790
         config["initial_recon_zones"] = [
             {"id": "R1", "x": 200.0, "y": 200.0, "active_tick": 10, "expire_tick": 50},
             {"id": "R2", "x": 800.0, "y": 800.0, "active_tick": 60, "expire_tick": 120},
         ]
         draft = controller(config).select_fleet(config)
         self.assertEqual(sum(item["drone_class"] == "SCOUT" for item in draft), 2)
+
+    def test_spare_budget_can_add_one_general_purpose_scout(self):
+        config = self.config()
+        config["initial_recon_zones"] = [
+            {"id": "R1", "x": 200.0, "y": 200.0},
+        ]
+        draft = controller(config).select_fleet(config)
+        self.assertEqual(sum(item["drone_class"] == "SCOUT" for item in draft), 3)
 
     def test_fleet_placement_avoids_early_storm_exposed_hub(self):
         config = self.config()
