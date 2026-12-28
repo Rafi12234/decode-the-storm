@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -53,6 +54,7 @@ def write_failure(test_summary, reason):
         "status": "failed",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": os.environ.get("GITHUB_SHA", "local"),
+        "controller_sha256": hashlib.sha256((ROOT / "bot.py").read_bytes()).hexdigest(),
         "unit_tests": test_summary,
         "reason": reason,
     }
@@ -64,6 +66,7 @@ def write_failure(test_summary, reason):
 
 def main() -> int:
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    controller_sha256 = hashlib.sha256((ROOT / "bot.py").read_bytes()).hexdigest()
     baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
     phase1_baseline = json.loads(PHASE1_BASELINE_PATH.read_text(encoding="utf-8"))
     phase2_reference = json.loads(PHASE2_RESULTS_PATH.read_text(encoding="utf-8"))
@@ -240,6 +243,7 @@ def main() -> int:
         "status": "passed" if passed else "failed",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": os.environ.get("GITHUB_SHA", "local"),
+        "controller_sha256": controller_sha256,
         "unit_tests": test_summary,
         "phase1_phase2_reference": {
             "phase1_baseline_aggregate": phase1_aggregate,

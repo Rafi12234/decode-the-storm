@@ -93,7 +93,7 @@ After the consolidated acceptance passes, create the final single-file snapshot:
 py scripts/freeze_submission.py
 ```
 
-This writes `submission/bot.py` as a byte-for-byte copy of root `bot.py` and creates `submission/SHA256SUMS.txt` for integrity verification. Keep the repository's root `bot.py` as the source of truth.
+This requires a passing `phase5-artifacts/phase5-results.json` whose recorded controller SHA-256 matches the current root `bot.py`. It then writes `submission/bot.py` as a byte-for-byte copy and creates `submission/SHA256SUMS.txt` for integrity verification; if the controller changed after acceptance, re-run the benchmark first. Keep the repository's root `bot.py` as the source of truth.
 
 ## 3–5 minute explanatory video plan
 
