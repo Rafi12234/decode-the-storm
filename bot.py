@@ -1404,26 +1404,43 @@ class SkyFleetController:
             "delivery_tick": delivery_tick,
         }
 
-    def _cargo_target(self, drone: dict, order_by_id: dict) -> dict | None:
+    def _cargo_target(self, drone: dict, order_by_id: dict, tick: int = 0) -> dict | None:
         carried = [
             order_by_id[oid]
             for oid in drone.get("cargo", [])
             if oid in order_by_id and order_by_id[oid].get("status") == "LOADED"
         ]
         if not carried:
+            self.cargo_sequences.pop(str(drone["id"]), None)
             return None
+        sequence = self.cargo_sequences.get(str(drone["id"]), ())
+        for order_id in sequence:
+            for order in carried:
+                if str(order["id"]) == str(order_id):
+                    return order
+        if sequence:
+            remaining = tuple(
+                order_id for order_id in sequence
+                if any(str(order["id"]) == str(order_id) for order in carried)
+            )
+            if remaining:
+                self.cargo_sequences[str(drone["id"])] = remaining
+            else:
+                self.cargo_sequences.pop(str(drone["id"]), None)
         return min(
             carried,
             key=lambda order: (
-                -PRIORITY_WEIGHT.get(order.get("priority", "STANDARD"), 1.0),
-                int(order.get("deadline_tick", self.max_ticks)),
+                -PRIORITY_WEIGHT.get(str(order.get("priority", "STANDARD")), 1.0),
+                int(order.get("deadline_tick", self.max_ticks)) - int(tick),
                 0 if order.get("perishable", False) else 1,
+                -float(order.get("decay_rate", 0.0)),
+                int(order.get("first_loaded_tick") or tick),
                 str(order["id"]),
             ),
         )
 
     def decide(self, state: dict) -> list[dict]:
-        """Run the fleet auction, then route every move through the safety planner."""
+        """Coordinate recon, safe batching, relay handoffs and the route-aware task auction."""
         self.route_cache = {}
         self.task_plan_cache = {}
         self.planned_hub_arrivals = {}
@@ -1431,16 +1448,77 @@ class SkyFleetController:
         self.storm_position_cache = {}
         self.storm_envelope_cache = {}
 
-        actions: list[dict] = []
+        tick = int(state.get("tick", 0))
         drones = state.get("drones", [])
         orders = state.get("orders", [])
         hubs = state.get("hubs", [])
         drone_by_id = {str(drone["id"]): drone for drone in drones}
         order_by_id = {str(order["id"]): order for order in orders}
         hub_by_id = {str(hub["id"]): hub for hub in hubs}
+        drone_order = {str(drone["id"]): index for index, drone in enumerate(drones)}
 
+        actions: list[dict] = []
+        planned_actions: dict[str, dict] = {}
         reserved_orders: set[str] = set()
+        relay_reserved: set[str] = set()
+        recon_reserved: set[str] = set()
+
+        # Finish relay handoffs that had to wait one tick for fleet execution order.
+        for order_id, pending in list(self.pending_relay_loads.items()):
+            order = order_by_id.get(str(order_id))
+            receiver = drone_by_id.get(str(pending.get("receiver_id")))
+            hub = hub_by_id.get(str(pending.get("hub_id")))
+            valid = (
+                order is not None
+                and order.get("status") == "AVAILABLE"
+                and str(order.get("hub_id")) == str(pending.get("hub_id"))
+                and receiver is not None
+                and not receiver.get("crashed", False)
+                and not receiver.get("cargo")
+                and hub is not None
+                and self._at_hub(receiver, hub)
+            )
+            if valid and self._build_task_plan(receiver, order, state, hub_by_id) is not None:
+                receiver_id = str(receiver["id"])
+                planned_actions[receiver_id] = {
+                    "type": "LOAD",
+                    "drone_id": receiver_id,
+                    "hub_id": str(hub["id"]),
+                    "order_ids": [str(order["id"])],
+                    "debug_label": "relay_receive",
+                }
+                relay_reserved.add(receiver_id)
+                reserved_orders.add(str(order["id"]))
+            self.pending_relay_loads.pop(str(order_id), None)
+
+        # Preserve valid batch reservations before opening the task auction.
+        for drone_id, sequence in sorted(list(self.batch_assignments.items())):
+            drone = drone_by_id.get(drone_id)
+            batch_orders = [order_by_id.get(str(order_id)) for order_id in sequence]
+            valid = (
+                drone is not None
+                and not drone.get("crashed", False)
+                and not drone.get("cargo")
+                and len(batch_orders) == 2
+                and all(order is not None for order in batch_orders)
+                and all(
+                    order.get("status") == "AVAILABLE"
+                    and order.get("assigned_drone") in (None, "")
+                    for order in batch_orders
+                )
+            )
+            plan = self._batch_plan(drone, batch_orders, state, hub_by_id) if valid else None
+            if plan is not None:
+                self.batch_assignments[drone_id] = tuple(plan["sequence"])
+                reserved_orders.update(str(order_id) for order_id in sequence)
+            else:
+                self.batch_assignments.pop(drone_id, None)
+
+        # Reassess every persistent single-order reservation against live state.
         for drone_id in sorted(list(self.assignments.keys())):
+            if drone_id in self.batch_assignments:
+                self.assignments.pop(drone_id, None)
+                continue
             drone = drone_by_id.get(drone_id)
             order_id = self.assignments.get(drone_id)
             order = order_by_id.get(order_id)
@@ -1454,9 +1532,247 @@ class SkyFleetController:
                 and order_id not in reserved_orders
             )
             if valid and self._task_plan(drone, order, state, hub_by_id) is not None:
-                reserved_orders.add(order_id)
+                reserved_orders.add(str(order_id))
             else:
                 self.assignments.pop(drone_id, None)
+
+        # Continue safe relay approaches selected on previous ticks.
+        for sender_id, relay in sorted(list(self.relay_plans.items())):
+            sender = drone_by_id.get(sender_id)
+            receiver_id = str(relay.get("receiver_id"))
+            receiver = drone_by_id.get(receiver_id)
+            order = order_by_id.get(str(relay.get("order_id")))
+            hub = hub_by_id.get(str(relay.get("hub_id")))
+            valid = (
+                sender is not None
+                and receiver is not None
+                and order is not None
+                and hub is not None
+                and not sender.get("crashed", False)
+                and not receiver.get("crashed", False)
+                and list(sender.get("cargo", [])) == [str(order["id"])]
+                and order.get("status") == "LOADED"
+                and not receiver.get("cargo")
+                and self._at_hub(receiver, hub)
+                and sender_id not in self.assignments
+                and sender_id not in self.batch_assignments
+                and receiver_id not in self.assignments
+                and receiver_id not in self.batch_assignments
+            )
+            if not valid:
+                self.relay_plans.pop(sender_id, None)
+                continue
+            relay_reserved.update((sender_id, receiver_id))
+            if self._at_hub(sender, hub):
+                if not self._hub_power_available_at(hub, tick, state):
+                    self.relay_plans.pop(sender_id, None)
+                    relay_reserved.discard(sender_id)
+                    relay_reserved.discard(receiver_id)
+                    continue
+                planned_actions[sender_id] = {
+                    "type": "UNLOAD",
+                    "drone_id": sender_id,
+                    "hub_id": str(hub["id"]),
+                    "order_ids": [str(order["id"])],
+                    "debug_label": "relay_unload",
+                }
+                if drone_order[sender_id] < drone_order[receiver_id]:
+                    planned_actions[receiver_id] = {
+                        "type": "LOAD",
+                        "drone_id": receiver_id,
+                        "hub_id": str(hub["id"]),
+                        "order_ids": [str(order["id"])],
+                        "debug_label": "relay_receive",
+                    }
+                else:
+                    planned_actions[receiver_id] = {
+                        "type": "IDLE",
+                        "drone_id": receiver_id,
+                        "debug_label": "relay_wait_order",
+                    }
+                    self.pending_relay_loads[str(order["id"])] = {
+                        "receiver_id": receiver_id,
+                        "hub_id": str(hub["id"]),
+                    }
+                self.cargo_sequences.pop(sender_id, None)
+                self.relay_plans.pop(sender_id, None)
+            else:
+                route = self._route_plan(
+                    (float(sender["x"]), float(sender["y"])),
+                    (float(hub["x"]), float(hub["y"])),
+                    str(sender["drone_class"]), float(sender.get("payload_weight", 0.0)),
+                    state, tick, self.dock_radius,
+                )
+                reserve = max(12.0, float(sender["max_battery"]) * 0.20)
+                if (
+                    route is None
+                    or float(sender["battery"]) + 1e-6 < float(route["energy"]) + reserve
+                    or not self._hub_power_available_at(hub, tick + int(route["eta"]), state)
+                ):
+                    self.relay_plans.pop(sender_id, None)
+                    relay_reserved.discard(sender_id)
+                    relay_reserved.discard(receiver_id)
+                    continue
+                planned_actions[sender_id] = self._route_move_action(
+                    sender, float(hub["x"]), float(hub["y"]), state,
+                    "relay_to_hub", float(sender.get("payload_weight", 0.0)), self.dock_radius,
+                )
+                planned_actions[receiver_id] = {
+                    "type": "IDLE", "drone_id": receiver_id, "debug_label": "relay_wait"
+                }
+
+        # Merge static zone definitions with live observations. A zone disappears
+        # from state after scanning; the static config lets us track future zones.
+        visible_zone_ids = set()
+        for zone in state.get("recon_zones", []):
+            zone_id = str(zone["id"])
+            visible_zone_ids.add(zone_id)
+            self.recon_zone_defs[zone_id] = dict(zone)
+        for zone_id, zone in self.recon_zone_defs.items():
+            if tick > int(zone.get("expire_tick", self.max_ticks)):
+                self.recon_completed_zones.add(zone_id)
+            elif tick >= int(zone.get("active_tick", 0)) and zone_id not in visible_zone_ids:
+                self.recon_completed_zones.add(zone_id)
+
+        for drone_id, zone_id in list(self.recon_assignments.items()):
+            drone = drone_by_id.get(drone_id)
+            zone = self.recon_zone_defs.get(zone_id)
+            valid = (
+                drone is not None
+                and zone is not None
+                and zone_id not in self.recon_completed_zones
+                and tick <= int(zone.get("expire_tick", self.max_ticks))
+                and not drone.get("crashed", False)
+                and not drone.get("cargo")
+                and drone_id not in self.assignments
+                and drone_id not in self.batch_assignments
+                and drone_id not in relay_reserved
+                and drone_id not in planned_actions
+            )
+            if valid and self._recon_plan(drone, zone, state) is not None:
+                recon_reserved.add(drone_id)
+            else:
+                self.recon_assignments.pop(drone_id, None)
+
+        # Dispatch at most one drone to each zone; Scouts are strongly preferred.
+        zone_reserved = set(self.recon_assignments.values())
+        recon_candidates = []
+        for drone in drones:
+            drone_id = str(drone["id"])
+            if (
+                drone.get("crashed", False)
+                or drone.get("cargo")
+                or drone_id in self.assignments
+                or drone_id in self.batch_assignments
+                or drone_id in relay_reserved
+                or drone_id in recon_reserved
+                or drone_id in planned_actions
+            ):
+                continue
+            for zone_id, zone in sorted(self.recon_zone_defs.items()):
+                if zone_id in self.recon_completed_zones or zone_id in zone_reserved:
+                    continue
+                if tick > int(zone.get("expire_tick", self.max_ticks)):
+                    continue
+                plan = self._recon_plan(drone, zone, state)
+                if plan is not None:
+                    recon_candidates.append((-float(plan["score"]), drone_id, zone_id))
+        recon_candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+        for negative_score, drone_id, zone_id in recon_candidates:
+            if drone_id in recon_reserved or zone_id in zone_reserved:
+                continue
+            self.recon_assignments[drone_id] = zone_id
+            recon_reserved.add(drone_id)
+            zone_reserved.add(zone_id)
+
+        # Find relay handoffs only when the receiver can safely deliver earlier
+        # (or can make a delivery reachable that the current carrier cannot).
+        relay_candidates = []
+        for sender in drones:
+            sender_id = str(sender["id"])
+            if (
+                sender.get("crashed", False)
+                or len(sender.get("cargo", [])) != 1
+                or sender_id in relay_reserved
+                or sender_id in planned_actions
+                or sender_id in self.assignments
+                or sender_id in self.batch_assignments
+            ):
+                continue
+            order = order_by_id.get(str(sender["cargo"][0]))
+            if order is None or order.get("status") != "LOADED":
+                continue
+            nearest_hubs = sorted(
+                hubs,
+                key=lambda hub: (
+                    distance(float(sender["x"]), float(sender["y"]), float(hub["x"]), float(hub["y"])),
+                    str(hub["id"]),
+                ),
+            )[:3]
+            for hub in nearest_hubs:
+                for receiver in drones:
+                    receiver_id = str(receiver["id"])
+                    if (
+                        receiver_id == sender_id
+                        or receiver.get("crashed", False)
+                        or receiver.get("cargo")
+                        or receiver_id in relay_reserved
+                        or receiver_id in recon_reserved
+                        or receiver_id in planned_actions
+                        or receiver_id in self.assignments
+                        or receiver_id in self.batch_assignments
+                        or not self._at_hub(receiver, hub)
+                    ):
+                        continue
+                    plan = self._relay_candidate(sender, order, receiver, hub, state, drone_order)
+                    if plan is not None:
+                        relay_candidates.append((
+                            -int(plan["saved_ticks"]),
+                            -float(plan["score"]),
+                            sender_id,
+                            receiver_id,
+                            str(hub["id"]),
+                        ))
+        relay_candidates.sort()
+        for negative_saved, negative_score, sender_id, receiver_id, hub_id in relay_candidates:
+            if sender_id in relay_reserved or receiver_id in relay_reserved:
+                continue
+            if sender_id in planned_actions or receiver_id in planned_actions:
+                continue
+            sender = drone_by_id[sender_id]
+            receiver = drone_by_id[receiver_id]
+            order_id = str(sender["cargo"][0])
+            hub = hub_by_id[hub_id]
+            relay_reserved.update((sender_id, receiver_id))
+            if self._at_hub(sender, hub):
+                planned_actions[sender_id] = {
+                    "type": "UNLOAD", "drone_id": sender_id, "hub_id": hub_id,
+                    "order_ids": [order_id], "debug_label": "relay_unload",
+                }
+                if drone_order[sender_id] < drone_order[receiver_id]:
+                    planned_actions[receiver_id] = {
+                        "type": "LOAD", "drone_id": receiver_id, "hub_id": hub_id,
+                        "order_ids": [order_id], "debug_label": "relay_receive",
+                    }
+                else:
+                    planned_actions[receiver_id] = {
+                        "type": "IDLE", "drone_id": receiver_id, "debug_label": "relay_wait_order"
+                    }
+                    self.pending_relay_loads[order_id] = {
+                        "receiver_id": receiver_id, "hub_id": hub_id
+                    }
+                self.cargo_sequences.pop(sender_id, None)
+            else:
+                self.relay_plans[sender_id] = {
+                    "receiver_id": receiver_id, "order_id": order_id, "hub_id": hub_id
+                }
+                planned_actions[sender_id] = self._route_move_action(
+                    sender, float(hub["x"]), float(hub["y"]), state,
+                    "relay_to_hub", float(sender.get("payload_weight", 0.0)), self.dock_radius,
+                )
+                planned_actions[receiver_id] = {
+                    "type": "IDLE", "drone_id": receiver_id, "debug_label": "relay_wait"
+                }
 
         available_orders = [
             order for order in orders
@@ -1464,13 +1780,18 @@ class SkyFleetController:
             and order.get("assigned_drone") in (None, "")
             and str(order["id"]) not in reserved_orders
         ]
-        busy_drones = set(self.assignments.keys())
-        bids: list[tuple[float, str, str]] = []
+        busy_drones = (
+            set(self.assignments.keys())
+            | set(self.batch_assignments.keys())
+            | relay_reserved
+            | recon_reserved
+            | set(planned_actions.keys())
+        )
+        bids = []
         for drone in drones:
             drone_id = str(drone["id"])
             if drone.get("crashed", False) or drone.get("cargo") or drone_id in busy_drones:
                 continue
-
             quick_candidates = []
             for order in available_orders:
                 quick_score = self._quick_task_score(drone, order, state, hub_by_id)
@@ -1478,39 +1799,83 @@ class SkyFleetController:
                     quick_candidates.append((-quick_score, str(order["id"]), order))
             quick_candidates.sort(key=lambda item: (item[0], item[1]))
 
-            # Route-aware evaluation is expensive; keep a broad deterministic shortlist
-            # while preserving global one-to-one matching among the evaluated bids.
+            single_scores = {}
             for negative_quick_score, order_id, order in quick_candidates[:36]:
                 plan = self._task_plan(drone, order, state, hub_by_id)
                 if plan is not None:
-                    bids.append((-float(plan["score"]), drone_id, order_id))
+                    single_scores[order_id] = float(plan["score"])
+                    bids.append((-float(plan["score"]), drone_id, (order_id,), "single", None))
+
+            groups: dict[str, list[dict]] = {}
+            for negative_quick_score, order_id, order in quick_candidates[:12]:
+                groups.setdefault(str(order.get("hub_id")), []).append(order)
+            evaluated_pairs = 0
+            for group_hub in sorted(groups):
+                group = groups[group_hub][:4]
+                for first_index in range(len(group)):
+                    for second_index in range(first_index + 1, len(group)):
+                        if evaluated_pairs >= 8:
+                            break
+                        evaluated_pairs += 1
+                        pair = [group[first_index], group[second_index]]
+                        batch_plan = self._batch_plan(drone, pair, state, hub_by_id)
+                        if batch_plan is None:
+                            continue
+                        individual_best = max(
+                            single_scores.get(str(pair[0]["id"]), 0.0),
+                            single_scores.get(str(pair[1]["id"]), 0.0),
+                        )
+                        if float(batch_plan["score"]) > individual_best * 1.05:
+                            bids.append((
+                                -float(batch_plan["score"]), drone_id,
+                                tuple(batch_plan["sequence"]), "batch", batch_plan,
+                            ))
+                    if evaluated_pairs >= 8:
+                        break
+                if evaluated_pairs >= 8:
+                    break
 
         bids.sort(key=lambda bid: (bid[0], bid[1], bid[2]))
-        for negative_score, drone_id, order_id in bids:
-            if drone_id in self.assignments or order_id in reserved_orders:
+        for negative_score, drone_id, order_ids, kind, plan in bids:
+            if (
+                drone_id in self.assignments
+                or drone_id in self.batch_assignments
+                or drone_id in relay_reserved
+                or drone_id in recon_reserved
+                or drone_id in planned_actions
+                or any(order_id in reserved_orders for order_id in order_ids)
+            ):
                 continue
-            self.assignments[drone_id] = order_id
-            reserved_orders.add(order_id)
+            if kind == "batch" and plan is not None:
+                self.batch_assignments[drone_id] = tuple(plan["sequence"])
+            else:
+                self.assignments[drone_id] = str(order_ids[0])
+            reserved_orders.update(str(order_id) for order_id in order_ids)
 
-        # Decide charging requests together. The engine grants pads to the
-        # lowest battery-ratio drones first, so we request only the available slots.
+        # Respect occupied charging pads and keep higher-value missions reserved.
         charge_groups: dict[str, list[dict]] = {}
         for drone in drones:
             drone_id = str(drone["id"])
-            if drone.get("crashed", False) or drone.get("cargo") or drone_id in self.assignments:
+            if (
+                drone.get("crashed", False)
+                or drone.get("cargo")
+                or drone_id in self.assignments
+                or drone_id in self.batch_assignments
+                or drone_id in recon_reserved
+                or drone_id in relay_reserved
+                or drone_id in planned_actions
+            ):
                 continue
             docked = self._docked_hub(drone, hubs)
             if docked is None or docked.get("power_status", "ONLINE") == "OUTAGE":
                 continue
-            battery = float(drone["battery"])
-            max_battery = float(drone["max_battery"])
-            if battery < max_battery - 1.0:
+            if float(drone["battery"]) < float(drone["max_battery"]) - 1.0:
                 charge_groups.setdefault(str(docked["id"]), []).append(drone)
 
         charge_slots: set[str] = set()
         for hub_id, group in charge_groups.items():
             hub = hub_by_id.get(hub_id, {})
-            slots = max(0, int(hub.get("charge_pads", 1)))
+            slots = max(0, int(hub.get("charge_pads", 1)) - int(hub.get("occupied_pads", 0)))
             group.sort(key=lambda item: (
                 float(item["battery"]) / max(1.0, float(item["max_battery"])),
                 str(item["id"]),
@@ -1518,18 +1883,88 @@ class SkyFleetController:
             for drone in group[:slots]:
                 charge_slots.add(str(drone["id"]))
 
-        # Issue at most one action per drone, using waypoint routing for every MOVE.
+        # Engine actions execute in fleet order. Same-tick relay loads are only
+        # emitted when the unloading drone appears before the receiving drone.
         for drone in drones:
             drone_id = str(drone["id"])
             if drone.get("crashed", False):
                 self.assignments.pop(drone_id, None)
+                self.batch_assignments.pop(drone_id, None)
+                self.recon_assignments.pop(drone_id, None)
+                self.cargo_sequences.pop(drone_id, None)
                 continue
+            if drone_id in planned_actions:
+                actions.append(planned_actions[drone_id])
+                continue
+
+            zone_id = self.recon_assignments.get(drone_id)
+            zone = self.recon_zone_defs.get(zone_id) if zone_id is not None else None
+            if zone is not None:
+                sensor = float(drone.get("sensor_radius", 0.0))
+                target_distance = distance(
+                    float(drone["x"]), float(drone["y"]),
+                    float(zone["x"]), float(zone["y"]),
+                )
+                plan = self._recon_plan(drone, zone, state)
+                if plan is None:
+                    self.recon_assignments.pop(drone_id, None)
+                elif tick < int(plan["wait_until"]):
+                    actions.append({
+                        "type": "IDLE", "drone_id": drone_id,
+                        "debug_label": "recon_wait_window",
+                    })
+                    continue
+                elif target_distance <= sensor + 1e-6:
+                    actions.append({
+                        "type": "IDLE", "drone_id": drone_id,
+                        "debug_label": "recon_scan_wait",
+                    })
+                    continue
+                elif tick < int(zone.get("active_tick", tick)) and target_distance <= sensor + 18.0:
+                    actions.append({
+                        "type": "IDLE", "drone_id": drone_id,
+                        "debug_label": "recon_stage_wait",
+                    })
+                    continue
+                else:
+                    stop_radius = sensor if tick >= int(zone.get("active_tick", tick)) else sensor + 18.0
+                    actions.append(self._route_move_action(
+                        drone, float(zone["x"]), float(zone["y"]), state,
+                        "recon_dispatch", 0.0, stop_radius,
+                    ))
+                    continue
+
+            batch_sequence = self.batch_assignments.get(drone_id)
+            if batch_sequence:
+                batch_orders = [order_by_id.get(order_id) for order_id in batch_sequence]
+                if all(order is not None and order.get("status") == "AVAILABLE" for order in batch_orders):
+                    source = hub_by_id.get(str(batch_orders[0].get("hub_id")))
+                    if source is not None and all(
+                        str(order.get("hub_id")) == str(source["id"])
+                        for order in batch_orders
+                    ):
+                        if self._at_hub(drone, source):
+                            actions.append({
+                                "type": "LOAD",
+                                "drone_id": drone_id,
+                                "hub_id": str(source["id"]),
+                                "order_ids": list(batch_sequence),
+                                "debug_label": "batch_load",
+                            })
+                            self.cargo_sequences[drone_id] = tuple(batch_sequence)
+                            self.batch_assignments.pop(drone_id, None)
+                        else:
+                            actions.append(self._route_move_action(
+                                drone, float(source["x"]), float(source["y"]),
+                                state, "batch_to_hub", 0.0, self.dock_radius,
+                            ))
+                        continue
+                self.batch_assignments.pop(drone_id, None)
 
             battery = float(drone["battery"])
             max_battery = float(drone["max_battery"])
             payload = float(drone.get("payload_weight", 0.0))
-            cargo_target = self._cargo_target(drone, order_by_id)
-
+            cargo_target = self._cargo_target(drone, order_by_id, tick)
             if cargo_target is not None:
                 self.assignments.pop(drone_id, None)
                 if distance(
@@ -1542,6 +1977,15 @@ class SkyFleetController:
                         "order_id": cargo_target["id"],
                         "debug_label": "deliver_priority",
                     })
+                    sequence = self.cargo_sequences.get(drone_id, ())
+                    remaining = tuple(
+                        order_id for order_id in sequence
+                        if str(order_id) != str(cargo_target["id"])
+                    )
+                    if remaining:
+                        self.cargo_sequences[drone_id] = remaining
+                    else:
+                        self.cargo_sequences.pop(drone_id, None)
                 else:
                     actions.append(self._route_move_action(
                         drone, float(cargo_target["x"]), float(cargo_target["y"]),
