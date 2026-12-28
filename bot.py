@@ -1443,40 +1443,15 @@ class SkyFleetController:
             "return_hub_id": str(best_return["id"]),
         }
 
-    def _relay_candidate(
-        self, sender: dict, order: dict, receiver: dict, hub: dict,
-        state: dict, drone_order: dict,
+    def _relay_receiver_plan(
+        self, receiver: dict, order: dict, hub_arrival: int, same_tick: bool, state: dict,
     ) -> dict | None:
         if (
-            sender.get("crashed", False)
-            or receiver.get("crashed", False)
-            or len(sender.get("cargo", [])) != 1
+            receiver.get("crashed", False)
             or receiver.get("cargo")
             or float(order.get("weight", 0.0)) > float(receiver.get("max_payload", 0.0)) + 1e-6
-            or not self._at_hub(receiver, hub)
-            or order.get("status") != "LOADED"
-            or str(order.get("assigned_drone")) != str(sender["id"])
         ):
             return None
-
-        tick = int(state["tick"])
-        sender_start = (float(sender["x"]), float(sender["y"]))
-        hub_point = (float(hub["x"]), float(hub["y"]))
-        sender_route = self._route_plan(
-            sender_start, hub_point, str(sender["drone_class"]),
-            float(sender.get("payload_weight", order["weight"])),
-            state, tick, self.dock_radius,
-        )
-        if sender_route is None:
-            return None
-        sender_reserve = max(12.0, float(sender["max_battery"]) * 0.20)
-        if float(sender["battery"]) + 1e-6 < float(sender_route["energy"]) + sender_reserve:
-            return None
-        hub_arrival = tick + int(sender_route["eta"])
-        if hub_arrival >= self.max_ticks or not self._hub_power_available_at(hub, hub_arrival, state):
-            return None
-
-        same_tick = drone_order[str(sender["id"])] < drone_order[str(receiver["id"])]
         receiver_load_tick = hub_arrival if same_tick else hub_arrival + 1
         delivery_departure = receiver_load_tick + 1
         receiver_route = self._route_plan(
@@ -1521,6 +1496,53 @@ class SkyFleetController:
                 best_return = return_hub
         if best_return is None:
             return None
+        return {
+            "route": receiver_route,
+            "delivery_tick": delivery_tick,
+            "best_return_cost": best_return_cost,
+        }
+
+    def _relay_candidate(
+        self, sender: dict, order: dict, receiver: dict, hub: dict,
+        state: dict, drone_order: dict,
+    ) -> dict | None:
+        if (
+            sender.get("crashed", False)
+            or receiver.get("crashed", False)
+            or len(sender.get("cargo", [])) != 1
+            or receiver.get("cargo")
+            or float(order.get("weight", 0.0)) > float(receiver.get("max_payload", 0.0)) + 1e-6
+            or not self._at_hub(receiver, hub)
+            or order.get("status") != "LOADED"
+            or str(order.get("assigned_drone")) != str(sender["id"])
+        ):
+            return None
+
+        tick = int(state["tick"])
+        sender_start = (float(sender["x"]), float(sender["y"]))
+        hub_point = (float(hub["x"]), float(hub["y"]))
+        sender_route = self._route_plan(
+            sender_start, hub_point, str(sender["drone_class"]),
+            float(sender.get("payload_weight", order["weight"])),
+            state, tick, self.dock_radius,
+        )
+        if sender_route is None:
+            return None
+        sender_reserve = max(12.0, float(sender["max_battery"]) * 0.20)
+        if float(sender["battery"]) + 1e-6 < float(sender_route["energy"]) + sender_reserve:
+            return None
+        hub_arrival = tick + int(sender_route["eta"])
+        if hub_arrival >= self.max_ticks or not self._hub_power_available_at(hub, hub_arrival, state):
+            return None
+
+        same_tick = drone_order[str(sender["id"])] < drone_order[str(receiver["id"])]
+        receiver_plan = self._relay_receiver_plan(receiver, order, hub_arrival, same_tick, state)
+        if receiver_plan is None:
+            return None
+        receiver_route = receiver_plan["route"]
+        delivery_tick = int(receiver_plan["delivery_tick"])
+        best_return_cost = float(receiver_plan["best_return_cost"])
+        expire_tick = int(order.get("expire_tick", self.max_ticks))
 
         direct_route = self._route_plan(
             sender_start, (float(order["x"]), float(order["y"])),
@@ -1679,13 +1701,17 @@ class SkyFleetController:
             batch_orders = [order_by_id.get(str(order_id)) for order_id in sequence]
             valid = (
                 drone is not None
+                and drone_id not in relay_reserved
+                and drone_id not in planned_actions
                 and not drone.get("crashed", False)
                 and not drone.get("cargo")
                 and len(batch_orders) == 2
+                and len({str(order_id) for order_id in sequence}) == 2
                 and all(order is not None for order in batch_orders)
                 and all(
                     order.get("status") == "AVAILABLE"
                     and order.get("assigned_drone") in (None, "")
+                    and str(order["id"]) not in reserved_orders
                     for order in batch_orders
                 )
             )
@@ -1736,6 +1762,10 @@ class SkyFleetController:
                 and order.get("status") == "LOADED"
                 and not receiver.get("cargo")
                 and self._at_hub(receiver, hub)
+                and sender_id not in relay_reserved
+                and receiver_id not in relay_reserved
+                and sender_id not in planned_actions
+                and receiver_id not in planned_actions
                 and sender_id not in self.assignments
                 and sender_id not in self.batch_assignments
                 and receiver_id not in self.assignments
@@ -1744,9 +1774,13 @@ class SkyFleetController:
             if not valid:
                 self.relay_plans.pop(sender_id, None)
                 continue
+            same_tick = drone_order[sender_id] < drone_order[receiver_id]
             relay_reserved.update((sender_id, receiver_id))
             if self._at_hub(sender, hub):
-                if not self._hub_power_available_at(hub, tick, state):
+                if (
+                    not self._hub_power_available_at(hub, tick, state)
+                    or self._relay_receiver_plan(receiver, order, tick, same_tick, state) is None
+                ):
                     self.relay_plans.pop(sender_id, None)
                     relay_reserved.discard(sender_id)
                     relay_reserved.discard(receiver_id)
@@ -1758,7 +1792,7 @@ class SkyFleetController:
                     "order_ids": [str(order["id"])],
                     "debug_label": "relay_unload",
                 }
-                if drone_order[sender_id] < drone_order[receiver_id]:
+                if same_tick:
                     planned_actions[receiver_id] = {
                         "type": "LOAD",
                         "drone_id": receiver_id,
@@ -1786,10 +1820,13 @@ class SkyFleetController:
                     state, tick, self.dock_radius,
                 )
                 reserve = max(12.0, float(sender["max_battery"]) * 0.20)
+                hub_arrival = tick + int(route["eta"]) if route is not None else self.max_ticks
                 if (
                     route is None
+                    or hub_arrival >= self.max_ticks
                     or float(sender["battery"]) + 1e-6 < float(route["energy"]) + reserve
-                    or not self._hub_power_available_at(hub, tick + int(route["eta"]), state)
+                    or not self._hub_power_available_at(hub, hub_arrival, state)
+                    or self._relay_receiver_plan(receiver, order, hub_arrival, same_tick, state) is None
                 ):
                     self.relay_plans.pop(sender_id, None)
                     relay_reserved.discard(sender_id)
