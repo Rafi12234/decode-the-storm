@@ -1088,6 +1088,24 @@ class SkyFleetController:
         hub_id = str(orders[0].get("hub_id"))
         if any(str(order.get("hub_id")) != hub_id for order in orders):
             return None
+        first, second = orders
+        if str(first.get("priority", "STANDARD")) != str(second.get("priority", "STANDARD")):
+            return None
+        if bool(first.get("perishable", False)) != bool(second.get("perishable", False)):
+            return None
+        reward_high = max(float(first.get("base_reward", 0.0)), float(second.get("base_reward", 0.0)))
+        reward_low = min(float(first.get("base_reward", 0.0)), float(second.get("base_reward", 0.0)))
+        if reward_high > max(1.0, reward_low) * 1.25:
+            return None
+        first_deadline = int(first.get("deadline_tick", self.max_ticks))
+        second_deadline = int(second.get("deadline_tick", self.max_ticks))
+        if abs(first_deadline - second_deadline) > 30:
+            return None
+        if distance(
+            float(first["x"]), float(first["y"]),
+            float(second["x"]), float(second["y"]),
+        ) > 120.0:
+            return None
         source = hub_by_id.get(hub_id)
         if source is None or not self._at_hub(drone, source):
             return None
