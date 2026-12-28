@@ -77,17 +77,32 @@ The original Phase 1 baseline remains frozen and unchanged. Phase 3 can now begi
 
 ## Phase 3 — Safe routing, battery and charging (1:35–2:35 | 60 min)
 
-**Tasks**
-1. Add route/waypoint evaluation for storms, active and warned NFZs, map boundaries and the available wind forecast.
-2. Account for wind drift and the engine's storm/NFZ movement effects. Use `skyfleet.helpers` utilities where appropriate, but add conservative safety margins rather than trusting a rough battery estimate alone.
-3. Estimate the energy needed to reach the target and then reach a viable charging hub. Do not load or launch a job when the return reserve is unsafe.
-4. Choose charging hubs by distance, power status, blackout forecast and charging-pad availability.
-5. Coordinate charging requests so the fleet does not unnecessarily crowd one hub.
+**Status: IN PROGRESS**
 
-**Deliverable / checkpoint**
-- No avoidable low-battery missions; crashes and NFZ violations are reduced.
-- Drones can reroute around hazards and choose a powered hub.
-- No increase in invalid actions.
+**Implementation branch:** `phase3/safe-routing-energy`
+
+**Current implementation**
+- [x] Deterministic waypoint visibility graph for direct paths blocked by active/warned NFZs.
+- [x] Conservative storm envelopes and detour costs for storm-intersecting routes.
+- [x] ETA estimates using current wind, exposed wind forecast, storm slowdown and NFZ escape slowdown.
+- [x] Route-based energy estimates including drift allowance, payload drain, storm multiplier and reserve.
+- [x] Mission admission checks pickup + loaded delivery + return-to-hub energy before assignment.
+- [x] Return-hub selection considers arrival-time power, blackout forecast and charging-pad pressure.
+- [x] Coordinated CHARGE requests do not exceed the available pad count.
+- [x] Phase 3 unit-test suite and consolidated Phase 2 comparison benchmark added.
+- [ ] Run and pass the full GitHub Actions Phase 3 workflow on all four public maps.
+- [ ] Inspect the weakest-map replay and tune any route/energy regressions.
+- [ ] Confirm zero crashes, zero NFZ violations and zero invalid actions before marking complete.
+
+**Design record:** [Phase 3 implementation details](PHASE3_IMPLEMENTATION.md)
+
+**Validation command**
+```bash
+python -m unittest discover -s tests -p "test_phase3.py" -v
+python scripts/phase3_benchmark.py
+```
+
+Phase 4 remains out of scope until the Phase 3 workflow and replay checkpoint pass. Recon dispatch, multi-order batching and relay transfers are intentionally deferred to Phase 4.
 
 ## Phase 4 — High-value operations and fleet coordination (2:35–3:40 | 65 min)
 
