@@ -31,8 +31,8 @@ This replaces the earlier approximate late and early multipliers. It makes the a
 
 The task and batch shortlists now expand with the number of currently visible unreserved orders:
 
-- Task candidates: \`min(64, 36 + visible_orders // 20)\`.
-- Batch candidates: \`min(20, 12 + visible_orders // 50)\`.
+- Task candidates: `min(64, 36 + visible_orders // 20)`.
+- Batch candidates: `min(20, 12 + visible_orders // 50)`.
 
 This improves coverage when a hidden map exposes a larger order queue while keeping a deterministic hard upper bound on per-tick planning work.
 
@@ -73,9 +73,9 @@ Future recon staging distance now adapts to the strongest exposed wind vector. I
 
 Run the one consolidated command after pulling:
 
-\`\`\`powershell
+```powershell
 py scripts/phase5_benchmark.py
-\`\`\`
+```
 
 It runs the focused Phase 2–5 tests and one consolidated four-public-map preflight. It retains the Phase 2 regression gate and adds a Phase 4 comparison:
 
@@ -89,11 +89,11 @@ The all-ticks public-map unit test is excluded from the focused suite because th
 
 After the consolidated acceptance passes, create the final single-file snapshot:
 
-\`\`\`powershell
+```powershell
 py scripts/freeze_submission.py
-\`\`\`
+```
 
-This writes \`submission/bot.py\` as a byte-for-byte copy of root \`bot.py\` and creates \`submission/SHA256SUMS.txt\` for integrity verification. Keep the repository's root \`bot.py\` as the source of truth.
+This writes `submission/bot.py` as a byte-for-byte copy of root `bot.py` and creates `submission/SHA256SUMS.txt` for integrity verification. Keep the repository's root `bot.py` as the source of truth.
 
 ## 3–5 minute explanatory video plan
 

@@ -170,10 +170,7 @@ Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch,
 6. Freeze the final single-file submission and keep a backup copy.
 
 **Commands**
-```bash
-py run.py --all
-py run.py --check --all
-py run.py --scenario pub_02_gale_corridor --view
+```powershell
 py scripts/phase5_benchmark.py
 py scripts/freeze_submission.py
 ```

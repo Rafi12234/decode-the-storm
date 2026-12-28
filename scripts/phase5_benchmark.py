@@ -127,9 +127,15 @@ def main() -> int:
     global_checks_passed = bool(global_checks) and all(
         value is True for value in global_checks.values()
     )
-    scenario_safety_passed = complete and all(
+    scenario_gates_passed = complete and all(
         row.get("status") == "passed" for row in rows
         if row.get("scenario_id") in EXPECTED_SCENARIOS
+    )
+    safety_counts_passed = complete and all(
+        int((row.get("operations") or {}).get("crashes", -1)) == 0
+        and int((row.get("operations") or {}).get("nfz_violations", -1)) == 0
+        and int((row.get("operations") or {}).get("invalid_actions", -1)) == 0
+        for row in rows if row.get("scenario_id") in EXPECTED_SCENARIOS
     )
 
     recon_coverage = {}
@@ -160,7 +166,8 @@ def main() -> int:
         and aggregate_guard
         and all(per_map_guard.values())
         and global_checks_passed
-        and scenario_safety_passed
+        and scenario_gates_passed
+        and safety_counts_passed
         and recon_passed
         and replay_valid
     )
@@ -187,7 +194,7 @@ def main() -> int:
             "scenario_scores": score_by_map,
         },
         "global_checks": global_checks,
-        "scenario_safety_passed": scenario_safety_passed,
+        "scenario_gates_passed": scenario_gates_passed,
         "recon_coverage": recon_coverage,
         "weakest_map_replay": replay,
         "acceptance": {
@@ -196,8 +203,9 @@ def main() -> int:
             "phase2_regression_guard": phase3_passed,
             "phase4_aggregate_guard": aggregate_guard,
             "phase4_per_map_guard": all(per_map_guard.values()),
-            "security_sandbox_timing_determinism": global_checks_passed,
-            "zero_crashes_nfz_and_invalid_actions": scenario_safety_passed,
+            "security_sandbox_four_map_discovery": global_checks_passed,
+            "timing_determinism_and_all_scenario_gates": scenario_gates_passed,
+            "zero_crashes_nfz_and_invalid_actions": safety_counts_passed,
             "recon_scanned_on_maps_with_zones": recon_passed,
             "weakest_map_replay_valid": replay_valid,
         },
@@ -239,8 +247,9 @@ def main() -> int:
         f"- Phase 2 regression and four-map benchmark: {'PASS' if phase3_passed else 'FAIL'}",
         f"- Phase 4 aggregate regression guard: {'PASS' if aggregate_guard else 'FAIL'}",
         f"- Phase 4 per-map regression guard: {'PASS' if all(per_map_guard.values()) else 'FAIL'}",
-        f"- Security, sandbox, timing and determinism: {'PASS' if global_checks_passed else 'FAIL'}",
-        f"- Zero crashes, NFZ violations and invalid actions: {'PASS' if scenario_safety_passed else 'FAIL'}",
+        f"- AST security, sandbox and four-map discovery: {'PASS' if global_checks_passed else 'FAIL'}",
+        f"- Per-map timing, determinism and metric gates: {'PASS' if scenario_gates_passed else 'FAIL'}",
+        f"- Zero crashes, NFZ violations and invalid actions: {'PASS' if safety_counts_passed else 'FAIL'}",
         f"- Recon scan on every map with a recon zone: {'PASS' if recon_passed else 'FAIL'}",
         f"- Weakest-map replay: {'VALID' if replay_valid else 'MISSING/INVALID'}",
         "",

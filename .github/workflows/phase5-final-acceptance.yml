@@ -34,7 +34,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: decode-the-storm-phase5-\${{ github.sha }}
+          name: decode-the-storm-phase5-${{ github.sha }}
           path: |
             phase5-artifacts/
             phase3-artifacts/
