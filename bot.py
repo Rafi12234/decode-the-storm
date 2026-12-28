@@ -739,13 +739,11 @@ class SkyFleetController:
             "distance": sum(edge["distance"] for edge in edges),
         }
 
-    def _safe_step(self, drone, target, state):
+    def _safe_step(self, drone, target, state, intermediate=False):
         x, y = drone["x"], drone["y"]
         tick = state["tick"]
-        zones = [z for z in state["no_fly_zones"]
+        zones = [z for z in state.get("no_fly_zones", [])
                  if z.get("start_tick", tick) <= tick + 1 and z.get("end_tick", tick) >= tick]
-        if not zones:
-            return target
         speed = drone["max_speed"]
         if any(distance(x, y, s["x"], s["y"]) <= s["radius"] for s in state.get("storms", [])):
             speed *= STORM_SPEED_MULT
@@ -769,6 +767,13 @@ class SkyFleetController:
                     return False
             return True
 
+        # Wind can leave us one drift offset from the same waypoint on every
+        # tick. Cancel it when we can reach that waypoint in a single move.
+        if intermediate and distance(x, y, target[0] + wx, target[1] + wy) < 1.0:
+            aim = (target[0] - wx, target[1] - wy)
+            if (distance(x, y, *aim) <= speed and all(0 <= c <= self.map_size for c in aim)
+                    and clear(aim)):
+                return aim
         if clear(target):
             return target
         # Counter drift on the next step, then try either side of the hazard.
@@ -800,8 +805,8 @@ class SkyFleetController:
         # Never jump past a close waypoint. Check the actual displaced
         # segment independently of padded graph ETAs, including end_tick.
         waypoint = path[1]
-        if state.get("no_fly_zones"):
-            waypoint = self._safe_step(drone, waypoint, state)
+        if state.get("no_fly_zones") or len(path) > 2:
+            waypoint = self._safe_step(drone, waypoint, state, len(path) > 2)
             if waypoint is None:
                 return {"type": "IDLE", "drone_id": str(drone["id"]),
                         "debug_label": "wait_clear"}

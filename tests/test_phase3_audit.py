@@ -118,3 +118,13 @@ class AuditTests(unittest.TestCase):
             self.step(engine, bot)
         self.assertEqual(engine.get_score()["stats"]["recon_scanned"], 1)
         self.assertTrue(bot._at_hub(engine.drones[0], engine.hubs[0]))
+
+    def test_headwind_cannot_pin_drone_at_the_same_short_waypoint(self):
+        engine, bot = world(wind_schedule=[dict(tick=0, vx=-18, vy=0)])
+        state = engine.get_observation()
+        # The first waypoint is exactly one tick of wind drift away.
+        route = {"path": [(100, 500), (106.3, 500), (300, 500)]}
+        with patch.object(bot, "_route_plan", return_value=route):
+            action = bot._route_move_action(state["drones"][0], 300, 500, state, "test", 0, 0)
+        self.assertEqual(engine.step([action]), [])
+        self.assertAlmostEqual(engine.drones[0]["x"], 106.3)
