@@ -36,6 +36,7 @@ class SkyFleetController:
         self.delivery_radius = float(config.get("delivery_radius", DELIVERY_RADIUS))
         self.map_size = float(config.get("map_size", 1000.0))
         self.max_ticks = int(config.get("max_ticks", 240))
+        self.wind_forecast_horizon = int(config.get("wind_forecast_horizon", 20))
         self.assignments: dict[str, str] = {}
         self.batch_assignments: dict[str, tuple[str, ...]] = {}
         self.cargo_sequences: dict[str, tuple[str, ...]] = {}
@@ -70,15 +71,47 @@ class SkyFleetController:
         biome = str(config.get("biome", "valley"))
         recon_zones = list(config.get("initial_recon_zones", []))
         recon_count = len(recon_zones)
+        initial_storms = list(config.get("initial_storms", []))
+        initial_blackouts = list(config.get("initial_hub_blackouts", []))
         mountain_or_island = biome in ("mountain_frontier", "archipelago")
         high_payload_biome = biome in ("coastal_gale", "mountain_frontier", "archipelago")
 
-        scout_count = 2 if recon_count else 1
+        # One Scout is the minimum recon-capable role; add a Scout for each
+        # additional concurrent zone, up to three, while preserving budget checks.
+        scout_count = min(3, 1 + min(2, recon_count))
         runner_count = 3
         heavy_count = 3 if high_payload_biome else 2
         scout_cap = 3 if recon_count else 1
         runner_cap = 5
         heavy_cap = 4 if mountain_or_island else 3
+
+        def hub_risk(hub: dict) -> float:
+            """Estimate early hub exposure from only tick-0 public configuration."""
+            risk = 0.0
+            for storm in initial_storms:
+                radius = max(
+                    float(storm.get("radius", 0.0)),
+                    float(storm.get("base_radius", 0.0)),
+                )
+                if storm.get("surge_status") in ("WARNING", "SURGE"):
+                    radius = max(radius, float(storm.get("target_radius", radius)))
+                buffer_radius = radius + 70.0
+                separation = distance(
+                    float(hub["x"]), float(hub["y"]),
+                    float(storm.get("x", 0.0)), float(storm.get("y", 0.0)),
+                )
+                if separation < buffer_radius:
+                    risk += 0.65 * (buffer_radius - separation) / max(1.0, buffer_radius)
+
+            for blackout in initial_blackouts:
+                if str(blackout.get("hub_id")) != str(hub.get("id")):
+                    continue
+                start_tick = int(blackout.get("start_tick", 0))
+                end_tick = int(blackout.get("end_tick", self.max_ticks))
+                if start_tick <= 60 and end_tick >= 0:
+                    overlap = max(0, min(60, end_tick) - max(0, start_tick))
+                    risk += 0.35 + 0.45 * min(1.0, overlap / 60.0)
+            return min(1.75, risk)
 
         def total_cost() -> int:
             return (
@@ -158,7 +191,12 @@ class SkyFleetController:
                         for zone in recon_zones
                     )
                     occupied = hub_counts[str(hub["id"])]
-                    score = zone_distance - sensor + occupied * 125.0 - int(hub.get("charge_pads", 1)) * 8.0
+                    score = (
+                        zone_distance - sensor
+                        + occupied * 125.0
+                        - int(hub.get("charge_pads", 1)) * 8.0
+                        + hub_risk(hub) * 90.0
+                    )
                     return score, str(hub["id"])
 
                 return min(hubs, key=scout_score)
@@ -175,7 +213,12 @@ class SkyFleetController:
                 centrality = 1.0 - min(1.0, average_distance / max(1.0, map_size))
                 pads = float(hub.get("charge_pads", 1))
                 occupied = hub_counts[str(hub["id"])]
-                capacity_score = (pads + 0.25 + 0.25 * centrality) / ((1.0 + occupied) ** 1.35)
+                reliability = 1.0 / (1.0 + hub_risk(hub))
+                capacity_score = (
+                    (pads + 0.25 + 0.25 * centrality)
+                    * reliability
+                    / ((1.0 + occupied) ** 1.35)
+                )
                 return -capacity_score, str(hub["id"])
 
             return min(hubs, key=hub_score)
@@ -503,6 +546,35 @@ class SkyFleetController:
             "forced_nfz": forced_exit,
         }
 
+    def _route_energy_multiplier(
+        self, state: dict, depart_tick: int, duration: int, route_infos: list[dict]
+    ) -> float:
+        """Apply a bounded energy margin based on route/weather uncertainty."""
+        margin = 1.16
+        if int(duration) > self.wind_forecast_horizon:
+            margin += 0.02
+
+        winds = [self._wind_for_tick(state, depart_tick)]
+        end_tick = depart_tick + max(1, int(duration))
+        for entry in state.get("wind_forecast", []):
+            entry_tick = int(entry.get("tick", -1))
+            if depart_tick < entry_tick <= end_tick:
+                winds.append({
+                    "vx": float(entry.get("vx", 0.0)),
+                    "vy": float(entry.get("vy", 0.0)),
+                })
+        if len(winds) > 1:
+            vx_spread = max(w["vx"] for w in winds) - min(w["vx"] for w in winds)
+            vy_spread = max(w["vy"] for w in winds) - min(w["vy"] for w in winds)
+            if math.hypot(vx_spread, vy_spread) >= 4.0:
+                margin += 0.02
+
+        if any(float(info.get("storm_penalty", 0.0)) > 0.0 for info in route_infos):
+            margin += 0.04
+        if any(bool(info.get("forced_nfz", False)) for info in route_infos):
+            margin += 0.04
+        return min(1.26, margin)
+
     def _route_plan(
         self, start: tuple[float, float], goal: tuple[float, float],
         dclass: str, payload_weight: float, state: dict, depart_tick: int,
@@ -606,10 +678,13 @@ class SkyFleetController:
             total_eta = int(direct_info["eta"])
             if total_eta > 0:
                 total_eta += max(1, int(math.ceil(total_eta * 0.08)))
+            energy_multiplier = self._route_energy_multiplier(
+                state, depart_tick, total_eta, [direct_info]
+            )
             result = {
                 "path": [start, goal],
                 "eta": total_eta,
-                "energy": float(direct_info["energy"]) * 1.18 + max(0.5, total_eta * 0.025),
+                "energy": float(direct_info["energy"]) * energy_multiplier + max(0.5, total_eta * 0.025),
                 "distance": float(direct_info["distance"]),
             }
             self.route_cache[cache_key] = result
@@ -746,10 +821,13 @@ class SkyFleetController:
 
         if total_eta > 0:
             total_eta += max(1, int(math.ceil(total_eta * 0.08)))
+        energy_multiplier = self._route_energy_multiplier(
+            state, depart_tick, total_eta, route_infos
+        )
         result = {
             "path": path,
             "eta": total_eta,
-            "energy": total_energy * 1.18 + max(0.5, total_eta * 0.025),
+            "energy": total_energy * energy_multiplier + max(0.5, total_eta * 0.025),
             "distance": total_distance,
         }
         self.route_cache[cache_key] = result
@@ -820,8 +898,10 @@ class SkyFleetController:
         battery = float(drone["battery"])
         max_battery = float(drone["max_battery"])
         reserve = max(5.0, max_battery * 0.08)
-        candidates = []
-        emergency = []
+        powered_candidates = []
+        unpowered_candidates = []
+        emergency_powered = []
+        emergency_unpowered = []
         for hub in hubs:
             goal = (float(hub["x"]), float(hub["y"]))
             route = self._route_plan(
@@ -856,12 +936,21 @@ class SkyFleetController:
             choice["_route"] = route
             choice["_safe_reserve"] = battery >= float(route["energy"]) + reserve
             if choice["_safe_reserve"]:
-                candidates.append((score, str(hub["id"]), choice))
+                bucket = powered_candidates if powered else unpowered_candidates
             else:
-                emergency.append((score, str(hub["id"]), choice))
-        # For outage recovery, do not use an emergency/fallback route:
-        # remain docked if no powered hub is reachable with reserve.
-        selected = candidates if candidates else ([] if seeking_power else emergency)
+                bucket = emergency_powered if powered else emergency_unpowered
+            bucket.append((score, str(hub["id"]), choice))
+        # Prefer a powered safe hub, then a powered emergency option, before
+        # considering an unpowered fallback. Outage recovery never picks one.
+        if seeking_power:
+            selected = powered_candidates or emergency_powered
+        else:
+            selected = (
+                powered_candidates
+                or unpowered_candidates
+                or emergency_powered
+                or emergency_unpowered
+            )
         if not selected:
             return None
         selected.sort(key=lambda item: (item[0], item[1]))
@@ -980,6 +1069,7 @@ class SkyFleetController:
         prefix_energy = float(pickup_route["energy"]) + float(delivery_route["energy"])
         best_return = None
         best_return_cost = float("inf")
+        best_return_powered = False
         for hub in state.get("hubs", []):
             return_route = self._route_plan(
                 delivery_goal,
@@ -1004,8 +1094,12 @@ class SkyFleetController:
                 + power_penalty
                 + pad_pressure * 10.0
             )
-            if cost < best_return_cost:
+            if (
+                (powered and not best_return_powered)
+                or (powered == best_return_powered and cost < best_return_cost)
+            ):
                 best_return_cost = cost
+                best_return_powered = powered
                 best_return = {
                     "hub_id": hub["id"],
                     "energy": float(return_route["energy"]),
@@ -1055,23 +1149,36 @@ class SkyFleetController:
         return max(0.35, min(1.0, 1.0 - decay * transit))
 
     def _projected_order_value(self, order: dict, delivery_tick: int, load_tick: int) -> float:
+        """Estimate the exact relative score contribution of a delivery.
+
+        The public scorer awards 450 delivery points and 250 SLA points for
+        on-time weighted value, 50% of delivery value for a late delivery,
+        and up to 60 early-bonus points for Critical/Urgent work.
+        """
         priority = str(order.get("priority", "STANDARD"))
         priority_value = PRIORITY_WEIGHT.get(priority, 1.0)
         deadline_tick = int(order.get("deadline_tick", order.get("expire_tick", self.max_ticks)))
         on_time = int(delivery_tick) <= deadline_tick
         freshness = self._freshness_at(order, delivery_tick, load_tick)
-        early_factor = 1.0
-        if on_time and priority in ("CRITICAL", "URGENT"):
-            span = max(1, deadline_tick - int(order.get("spawn_tick", load_tick)))
-            slack = max(0, deadline_tick - int(delivery_tick))
-            early_factor += 0.18 * min(1.0, slack / span)
-        late_factor = 1.0 if on_time else 0.45
+
+        if on_time:
+            value_factor = (450.0 + 250.0) / 700.0
+            if priority in ("CRITICAL", "URGENT"):
+                spawn_tick = int(order.get("spawn_tick") or 0)
+                span = max(1, deadline_tick - spawn_tick)
+                slack_fraction = max(
+                    0.0,
+                    min(1.0, (deadline_tick - int(delivery_tick)) / span),
+                )
+                value_factor += (60.0 / 700.0) * slack_fraction
+        else:
+            value_factor = (450.0 * 0.5) / 700.0
+
         return (
             float(order.get("base_reward", 0.0))
             * priority_value
             * freshness
-            * late_factor
-            * early_factor
+            * value_factor
         )
 
     def _batch_plan(
@@ -1235,6 +1342,16 @@ class SkyFleetController:
                 }
         return best
 
+    def _recon_stage_margin(self, state: dict) -> float:
+        """Keep a future recon target outside sensor range despite wind drift."""
+        winds = [state.get("wind", {"vx": 0.0, "vy": 0.0})]
+        winds.extend(state.get("wind_forecast", []))
+        peak_wind = max(
+            (math.hypot(float(w.get("vx", 0.0)), float(w.get("vy", 0.0))) for w in winds),
+            default=0.0,
+        )
+        return 18.0 + min(12.0, self.wind_drift * peak_wind * 2.0)
+
     def _recon_plan(self, drone: dict, zone: dict, state: dict) -> dict | None:
         if drone.get("crashed", False) or drone.get("cargo"):
             return None
@@ -1251,7 +1368,8 @@ class SkyFleetController:
             return None
         start = (float(drone["x"]), float(drone["y"]))
         center = (float(zone["x"]), float(zone["y"]))
-        stage_radius = sensor_radius if tick >= active_tick else sensor_radius + 18.0
+        stage_margin = self._recon_stage_margin(state)
+        stage_radius = sensor_radius if tick >= active_tick else sensor_radius + stage_margin
         route = self._route_plan(start, center, dclass, 0.0, state, tick, stage_radius)
         if route is None:
             return None
@@ -1481,6 +1599,13 @@ class SkyFleetController:
                 str(order["id"]),
             ),
         )
+
+    def _candidate_limits(self, available_order_count: int) -> tuple[int, int]:
+        """Scale task and batch shortlists with visible work, keeping hard CPU bounds."""
+        count = max(0, int(available_order_count))
+        task_limit = min(64, 36 + count // 20)
+        batch_limit = min(20, 12 + count // 50)
+        return task_limit, batch_limit
 
     def decide(self, state: dict) -> list[dict]:
         """Coordinate recon, safe batching, relay handoffs and the route-aware task auction."""
@@ -1831,6 +1956,7 @@ class SkyFleetController:
             and order.get("assigned_drone") in (None, "")
             and str(order["id"]) not in reserved_orders
         ]
+        task_candidate_limit, batch_candidate_limit = self._candidate_limits(len(available_orders))
         busy_drones = (
             set(self.assignments.keys())
             | set(self.batch_assignments.keys())
@@ -1851,7 +1977,7 @@ class SkyFleetController:
             quick_candidates.sort(key=lambda item: (item[0], item[1]))
 
             single_scores = {}
-            for negative_quick_score, order_id, order in quick_candidates[:36]:
+            for negative_quick_score, order_id, order in quick_candidates[:task_candidate_limit]:
                 plan = self._task_plan(drone, order, state, hub_by_id)
                 if plan is not None:
                     single_scores[order_id] = float(plan["score"])
@@ -1860,7 +1986,7 @@ class SkyFleetController:
             docked_for_batch = self._docked_hub(drone, hubs)
             if docked_for_batch is not None:
                 groups: dict[str, list[dict]] = {}
-                for negative_quick_score, order_id, order in quick_candidates[:12]:
+                for negative_quick_score, order_id, order in quick_candidates[:batch_candidate_limit]:
                     if str(order.get("hub_id")) == str(docked_for_batch["id"]):
                         groups.setdefault(str(order.get("hub_id")), []).append(order)
                 group = groups.get(str(docked_for_batch["id"]), [])[:3]
@@ -1940,10 +2066,23 @@ class SkyFleetController:
         for hub_id, group in charge_groups.items():
             hub = hub_by_id.get(hub_id, {})
             slots = max(0, int(hub.get("charge_pads", 1)))
-            group.sort(key=lambda item: (
-                float(item["battery"]) / max(1.0, float(item["max_battery"])),
-                str(item["id"]),
-            ))
+            hub_orders = [
+                order for order in available_orders
+                if str(order.get("hub_id")) == str(hub_id)
+            ]
+
+            def charge_priority(item: dict) -> tuple[float, float, str]:
+                battery_ratio = float(item["battery"]) / max(1.0, float(item["max_battery"]))
+                compatible_value = sum(
+                    float(order.get("base_reward", 0.0))
+                    * PRIORITY_WEIGHT.get(str(order.get("priority", "STANDARD")), 1.0)
+                    for order in hub_orders
+                    if float(order.get("weight", 0.0)) <= float(item.get("max_payload", 0.0)) + 1e-6
+                )
+                demand_bonus = min(0.06, compatible_value / 1000.0 * 0.06)
+                return battery_ratio - demand_bonus, battery_ratio, str(item["id"])
+
+            group.sort(key=charge_priority)
             for drone in group[:slots]:
                 charge_slots.add(str(drone["id"]))
 
@@ -1971,6 +2110,7 @@ class SkyFleetController:
                     float(drone["x"]), float(drone["y"]),
                     float(zone["x"]), float(zone["y"]),
                 )
+                stage_margin = self._recon_stage_margin(state)
                 plan = self._recon_plan(drone, zone, state)
                 if plan is None:
                     self.recon_assignments.pop(drone_id, None)
@@ -1986,14 +2126,14 @@ class SkyFleetController:
                         "debug_label": "recon_scan_wait",
                     })
                     continue
-                elif tick < int(zone.get("active_tick", tick)) and target_distance <= sensor + 18.0:
+                elif tick < int(zone.get("active_tick", tick)) and target_distance <= sensor + stage_margin:
                     actions.append({
                         "type": "IDLE", "drone_id": drone_id,
                         "debug_label": "recon_stage_wait",
                     })
                     continue
                 else:
-                    stop_radius = sensor if tick >= int(zone.get("active_tick", tick)) else sensor + 18.0
+                    stop_radius = sensor if tick >= int(zone.get("active_tick", tick)) else sensor + stage_margin
                     actions.append(self._route_move_action(
                         drone, float(zone["x"]), float(zone["y"]), state,
                         "recon_dispatch", 0.0, stop_radius,

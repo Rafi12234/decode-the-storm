@@ -159,6 +159,8 @@ Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch,
 
 ## Phase 5 — Regression, tuning and submission readiness (3:40–5:00 | 80 min)
 
+**Status: IMPLEMENTED — FINAL ACCEPTANCE PENDING.** Per owner request, no Phase 5 tests or benchmarks were executed during implementation; run the consolidated acceptance after pulling all five phases.
+
 **Tasks**
 1. Run all four public maps after each meaningful change; compare replays against the Phase 1 baseline.
 2. Tune fleet mix, task-value weights, route safety margins, charging choices and recon timing. Fix the weakest map before polishing the strongest one.
@@ -172,7 +174,8 @@ Phase 3 is complete. Phase 4 is now unblocked; explicit reconnaissance dispatch,
 py run.py --all
 py run.py --check --all
 py run.py --scenario pub_02_gale_corridor --view
-py run.py --scenario pub_01_valley_ops --save-replay viewer/final_baseline.json
+py scripts/phase5_benchmark.py
+py scripts/freeze_submission.py
 ```
 
 **Final acceptance checklist**
@@ -182,7 +185,7 @@ py run.py --scenario pub_01_valley_ops --save-replay viewer/final_baseline.json
 - [ ] No avoidable crashes, NFZ violations or invalid actions.
 - [ ] Recon, deadlines, perishables, charging and hidden-map adaptation are handled.
 - [ ] Final controller does not depend on public map IDs or hardcoded layouts.
-- [ ] One Python controller file and a 3–5 minute video are ready.
+- [ ] One Python controller file is frozen after final acceptance and a 3–5 minute human-narrated/captioned video is ready.
 
 ## Score strategy
 
@@ -193,3 +196,6 @@ Each public/private map set is aggregated as **70% average scenario score + 30% 
 **Baseline → fleet/task assignment → safe routing/energy → recon and coordinated operations → regression/tuning/video.**
 
 Do not start a later phase until the current phase's checkpoint is met. If time becomes tight, preserve a working, validated controller rather than adding an untested advanced feature.
+
+
+See [PHASE5_IMPLEMENTATION.md](PHASE5_IMPLEMENTATION.md) for the final tuning details, acceptance command, submission freeze and video capture plan.

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "phase": 4,
+  "status": "passed",
+  "source": {
+    "controller_commit": "8616ec83d6710cfcc6db60e7f457f900507df927",
+    "acceptance_run": "https://github.com/Rafi12234/decode-the-storm/actions/runs/52320866281",
+    "documented_in": "docs/PHASE4_IMPLEMENTATION.md"
+  },
+  "aggregate": 534.744,
+  "average_score": 544.86,
+  "minimum_score": 511.14,
+  "scenario_scores": {
+    "pub_01_valley_ops": 561.06,
+    "pub_02_gale_corridor": 547.79,
+    "pub_03_cold_chain_surge": 559.45,
+    "pub_04_frontier_relay": 511.14
+  },
+  "guard_policy": {
+    "aggregate_maximum_regression": 10,
+    "per_map_maximum_regression": 15,
+    "note": "Phase 5 must stay within these regression limits while preserving all safety, timing, determinism and replay gates."
+  }
+}
