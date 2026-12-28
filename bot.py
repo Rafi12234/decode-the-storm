@@ -610,6 +610,27 @@ class SkyFleetController:
         return min(1.28, margin)
 
     def _route_weather_key(self, state: dict) -> tuple:
+        nfz_signature = tuple(
+            (
+                str(zone.get("id", "")), round(float(zone.get("x", 0.0)), 1),
+                round(float(zone.get("y", 0.0)), 1), round(float(zone.get("radius", 0.0)), 1),
+                int(zone.get("start_tick", 0)), int(zone.get("end_tick", self.max_ticks)),
+                str(zone.get("status", "ACTIVE")),
+            )
+            for zone in state.get("no_fly_zones", [])
+        )
+        storm_signature = tuple(
+            (
+                str(storm.get("id", "")), round(float(storm.get("x", 0.0)), 1),
+                round(float(storm.get("y", 0.0)), 1), round(float(storm.get("vx", 0.0)), 2),
+                round(float(storm.get("vy", 0.0)), 2), round(float(storm.get("radius", 0.0)), 1),
+                round(float(storm.get("target_radius", 0.0)), 1),
+                str(storm.get("surge_status", "CALM")),
+            )
+            for storm in state.get("storms", [])
+        )
+        return (int(state.get("tick", 0)), self._wind_signature(state),
+                nfz_signature, storm_signature)
 
     def _route_plan(
         self, start: tuple[float, float], goal: tuple[float, float],
