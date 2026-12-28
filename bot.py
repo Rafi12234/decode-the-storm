@@ -297,6 +297,8 @@ class SkyFleetController:
         ox = float(order["x"])
         oy = float(order["y"])
         weight = float(order["weight"])
+        if weight > float(drone["max_payload"]) + 1e-6:
+            return None
 
         pickup_eta = self._leg_eta(
             dclass, dx, dy, sx, sy, self.dock_radius, wind, storms, no_fly_zones
