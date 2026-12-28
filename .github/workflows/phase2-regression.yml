@@ -1,0 +1,43 @@
+name: Decode the Storm - Phase 2 Regression
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "bot.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: decode-the-storm-phase2-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  phase2-regression:
+    name: Four-map Phase 2 regression and replay capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run consolidated Phase 2 benchmark
+        run: python scripts/phase2_benchmark.py
+
+      - name: Upload Phase 2 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: decode-the-storm-phase2-${{ github.sha }}
+          path: phase2-artifacts/
+          if-no-files-found: warn
+          retention-days: 90
